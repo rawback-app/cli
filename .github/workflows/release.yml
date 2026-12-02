@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: checklane-2vcpu-ubuntu-2404
     timeout-minutes: 45
 
     steps:
