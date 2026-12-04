@@ -1,5 +1,4 @@
-import { type CliAlbumFieldsFragment, type CliAlbumImageFieldsFragment } from '@rawback/sdk'
-
+import type { JourneyFields, JourneyImageFields } from '../../journey-api.ts'
 import { formatTimestamp, sanitizeCell } from '../../ui/format.ts'
 import { cell, type UiDocument } from '../../ui/model.ts'
 
@@ -10,16 +9,13 @@ interface PageInfo {
   totalPages: number
 }
 
-export function albumListDocument(
-  albums: CliAlbumFieldsFragment[],
-  pageInfo: PageInfo,
-): UiDocument {
+export function journeyListDocument(journeys: JourneyFields[], pageInfo: PageInfo): UiDocument {
   return {
-    title: 'Albums',
+    title: 'Journeys',
     blocks: [
       {
         type: 'table',
-        emptyMessage: 'No albums found.',
+        emptyMessage: 'No journeys found.',
         columns: [
           { key: 'id', label: 'ID', required: true, priority: 1 },
           { key: 'name', label: 'Name', required: true, priority: 1, minWidth: 12 },
@@ -29,22 +25,23 @@ export function albumListDocument(
           { key: 'tags', label: 'Tags', priority: 5, minWidth: 8 },
           { key: 'updated', label: 'Updated', priority: 4, minWidth: 10 },
         ],
-        rows: albums.map((album) => ({
-          id: album.id,
-          name: sanitizeCell(album.name),
-          status: album.status,
-          permission: album.permission,
-          images: album.imageCount,
+        rows: journeys.map((journey) => ({
+          id: journey.id,
+          name: sanitizeCell(journey.name),
+          status: journey.status,
+          permission: journey.permission,
+          images: journey.imageCount,
           tags:
-            album.tags.map((tag) => sanitizeCell(tag.name)).join(', ') || cell('—', { dim: true }),
-          updated: formatTimestamp(album.updatedAt).slice(0, 10),
+            journey.tags.map((tag) => sanitizeCell(tag.name)).join(', ') ||
+            cell('—', { dim: true }),
+          updated: formatTimestamp(journey.updatedAt).slice(0, 10),
         })),
       },
       {
         type: 'pagination',
         page: pageInfo.page,
         pageSize: pageInfo.pageSize,
-        count: albums.length,
+        count: journeys.length,
         totalCount: pageInfo.totalCount,
         totalPages: pageInfo.totalPages,
       },
@@ -52,49 +49,51 @@ export function albumListDocument(
   }
 }
 
-export function albumViewDocument(
-  album: CliAlbumFieldsFragment,
-  images: CliAlbumImageFieldsFragment[],
+export function journeyViewDocument(
+  journey: JourneyFields,
+  images: JourneyImageFields[],
   pageInfo: PageInfo,
 ): UiDocument {
-  const camera = album.camera
-    ? [album.camera.make, album.camera.model].filter(Boolean).join(' ')
+  const camera = journey.camera
+    ? [journey.camera.make, journey.camera.model].filter(Boolean).join(' ')
     : '—'
-  const lens = album.lens ? [album.lens.make, album.lens.model].filter(Boolean).join(' ') : '—'
+  const lens = journey.lens
+    ? [journey.lens.make, journey.lens.model].filter(Boolean).join(' ')
+    : '—'
 
   return {
-    title: album.name,
+    title: journey.name,
     blocks: [
       {
         type: 'fields',
         fields: [
-          { label: 'ID', value: album.id },
+          { label: 'ID', value: journey.id },
           {
             label: 'Description',
-            value: sanitizeCell(album.description) || cell('—', { dim: true }),
+            value: sanitizeCell(journey.description) || cell('—', { dim: true }),
           },
-          { label: 'Slug', value: album.slug },
-          { label: 'Permission', value: album.permission },
-          { label: 'Status', value: album.status },
-          { label: 'Images', value: album.imageCount },
+          { label: 'Slug', value: journey.slug },
+          { label: 'Permission', value: journey.permission },
+          { label: 'Status', value: journey.status },
+          { label: 'Images', value: journey.imageCount },
           {
             label: 'Tags',
             value:
-              album.tags.map((tag) => sanitizeCell(tag.name)).join(', ') ||
+              journey.tags.map((tag) => sanitizeCell(tag.name)).join(', ') ||
               cell('—', { dim: true }),
           },
-          { label: 'Date from', value: formatTimestamp(album.dateFrom) },
-          { label: 'Date to', value: formatTimestamp(album.dateTo) },
-          { label: 'Timezone', value: album.timezone ?? cell('—', { dim: true }) },
+          { label: 'Date from', value: formatTimestamp(journey.dateFrom) },
+          { label: 'Date to', value: formatTimestamp(journey.dateTo) },
+          { label: 'Timezone', value: journey.timezone ?? cell('—', { dim: true }) },
           { label: 'Camera', value: camera },
           { label: 'Lens', value: lens },
-          { label: 'Updated', value: formatTimestamp(album.updatedAt) },
+          { label: 'Updated', value: formatTimestamp(journey.updatedAt) },
         ],
       },
       { type: 'text', text: 'Photos', bold: true },
       {
         type: 'table',
-        emptyMessage: 'No photos in this album.',
+        emptyMessage: 'No photos in this journey.',
         columns: [
           { key: 'id', label: 'ID', required: true, priority: 1 },
           { key: 'name', label: 'Name', required: true, priority: 1, minWidth: 12 },

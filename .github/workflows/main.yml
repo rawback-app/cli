@@ -41,6 +41,9 @@ jobs:
       - name: Lint
         run: bun run lint
 
+      - name: Check names
+        run: bun run lint:names
+
       - name: Check formatting
         run: bun run format:check
 

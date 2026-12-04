@@ -2,8 +2,6 @@ import { type FragmentType, useFragment } from '@rawback/sdk'
 import {
   type CliLinkShareFieldsFragment,
   CliLinkShareFieldsFragmentDoc,
-  type CliShareAlbumFieldsFragment,
-  CliShareAlbumFieldsFragmentDoc,
   CliShareDocument,
   type CliShareDreamFieldsFragment,
   CliShareDreamFieldsFragmentDoc,
@@ -39,10 +37,13 @@ import {
   shareListDocument,
   shareRecipientsDocument,
 } from './features/shares/view.ts'
+import { JOURNEY_SHARE_RESOURCE, sharedJourney, type SharedJourneyFields } from './journey-api.ts'
+import { isJourneyKind } from './journey-names.ts'
 
 export type ShareScope = 'by-me' | 'with-me'
 export type ShareKindFilter = 'link' | 'direct'
-export type ShareTypeFilter = 'photo' | 'album' | 'dream'
+/** `album` is what a journey used to be called; it still selects journeys. */
+export type ShareTypeFilter = 'photo' | 'journey' | 'album' | 'dream'
 export type ShareExpiryFilter = 'valid' | 'expired' | 'never'
 
 export interface SharePrompts {
@@ -217,14 +218,15 @@ function resourceType(value: ShareTypeFilter | undefined): ShareResourceType | u
   switch (value) {
     case 'photo':
       return ShareResourceType.Image
+    case 'journey':
     case 'album':
-      return ShareResourceType.Album
+      return JOURNEY_SHARE_RESOURCE
     case 'dream':
       return ShareResourceType.Dream
     case undefined:
       return undefined
     default:
-      throw new Error('--type must be one of: photo, album, dream')
+      throw new Error('--type must be one of: photo, journey, dream')
   }
 }
 
@@ -372,12 +374,6 @@ function imageFragment(
   return useFragment(CliShareImageFieldsFragmentDoc, value)
 }
 
-function albumFragment(
-  value: FragmentType<typeof CliShareAlbumFieldsFragmentDoc>,
-): CliShareAlbumFieldsFragment {
-  return useFragment(CliShareAlbumFieldsFragmentDoc, value)
-}
-
 function dreamFragment(
   value: FragmentType<typeof CliShareDreamFieldsFragmentDoc>,
 ): CliShareDreamFieldsFragment {
@@ -419,13 +415,13 @@ function imageResource(image: CliShareImageFieldsFragment): ShareResourceSummary
   }
 }
 
-function albumResource(album: CliShareAlbumFieldsFragment): ShareResourceSummary {
+function journeyResource(journey: SharedJourneyFields): ShareResourceSummary {
   return {
-    id: album.id,
-    type: ShareResourceType.Album,
-    title: album.name,
-    thumbnailUrl: album.coverImage?.thumbnailUrl ?? null,
-    imageCount: album.imageCount,
+    id: journey.id,
+    type: JOURNEY_SHARE_RESOURCE,
+    title: journey.name,
+    thumbnailUrl: journey.coverImage?.thumbnailUrl ?? null,
+    imageCount: journey.imageCount,
     photoCount: null,
   }
 }
@@ -443,8 +439,7 @@ function dreamResource(dream: CliShareDreamFieldsFragment): ShareResourceSummary
 
 function resourceFromParts(
   type: ShareResourceType,
-  values: {
-    album?: FragmentType<typeof CliShareAlbumFieldsFragmentDoc> | null
+  values: Parameters<typeof sharedJourney>[0] & {
     dream?: FragmentType<typeof CliShareDreamFieldsFragmentDoc> | null
     image?: FragmentType<typeof CliShareImageFieldsFragmentDoc> | null
   },
@@ -452,9 +447,8 @@ function resourceFromParts(
   if (type === ShareResourceType.Image && values.image) {
     return imageResource(imageFragment(values.image))
   }
-  if (type === ShareResourceType.Album && values.album) {
-    return albumResource(albumFragment(values.album))
-  }
+  const journey = isJourneyKind(type) ? sharedJourney(values) : null
+  if (journey) return journeyResource(journey)
   if (type === ShareResourceType.Dream && values.dream) {
     return dreamResource(dreamFragment(values.dream))
   }
@@ -475,7 +469,7 @@ function serializeShareLink(share: CliLinkShareFieldsFragment): SerializedShareL
 }
 
 export function serializeLinkShare(share: CliLinkShareFieldsFragment): SerializedLinkShare {
-  const type = share.shareType === 'image' ? ShareResourceType.Image : ShareResourceType.Album
+  const type = share.shareType === 'image' ? ShareResourceType.Image : JOURNEY_SHARE_RESOURCE
   const resource = resourceFromParts(type, share)
   return {
     id: share.id,

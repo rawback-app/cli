@@ -603,16 +603,17 @@ describe('resolveGoogleExport', () => {
     )
   })
 
-  test('selects albums or photos, and every option reaches the input', async () => {
-    const albums = await resolveGoogleExport({
-      albums: ['3,4', 4],
+  test('selects journeys or photos, and every option reaches the input', async () => {
+    const journeys = await resolveGoogleExport({
+      journeys: ['3,4', 4],
       includeSecret: true,
       includeArchived: true,
       skipExported: false,
       file: 'fullsize',
       albumTitle: '  Trips  ',
     })
-    expect(albums.input).toEqual({
+    // The pinned SDK's export input still names journeys albums.
+    expect(journeys.input).toEqual({
       scope: 'albums',
       albumIds: [3, 4],
       includeSecret: true,
@@ -621,7 +622,9 @@ describe('resolveGoogleExport', () => {
       file: 'fullsize',
       albumTitle: 'Trips',
     })
-    expect(albums.selection).toBe('2 albums (3, 4) (secret albums included, archived included)')
+    expect(journeys.selection).toBe(
+      '2 journeys (3, 4) (secret journeys included, archived included)',
+    )
 
     const directory = await scratch()
     const file = join(directory, 'ids.txt')
@@ -643,8 +646,8 @@ describe('resolveGoogleExport', () => {
   })
 
   test('refuses more than one selection and other bad flags', async () => {
-    await expect(resolveGoogleExport({ all: true, albums: ['3'] })).rejects.toThrow(
-      'Choose one selection, not --all and --album',
+    await expect(resolveGoogleExport({ all: true, journeys: ['3'] })).rejects.toThrow(
+      'Choose one selection, not --all and --journey',
     )
     await expect(resolveGoogleExport({ from: '2024-01-01', images: ['1'] })).rejects.toThrow(
       'not --from/--to and --image/--images-file',
@@ -652,12 +655,12 @@ describe('resolveGoogleExport', () => {
     await expect(resolveGoogleExport({ file: 'raw' })).rejects.toThrow(
       '--file must be one of: original, fullsize',
     )
-    await expect(resolveGoogleExport({ albums: ['x'] })).rejects.toThrow(
-      '--album must contain only positive integers',
+    await expect(resolveGoogleExport({ journeys: ['x'] })).rejects.toThrow(
+      '--journey must contain only positive integers',
     )
     await expect(
-      resolveGoogleExport({ albums: Array.from({ length: 101 }, (_, index) => index + 1) }),
-    ).rejects.toThrow('--album accepts at most 100 albums')
+      resolveGoogleExport({ journeys: Array.from({ length: 101 }, (_, index) => index + 1) }),
+    ).rejects.toThrow('--journey accepts at most 100 journeys')
     await expect(resolveGoogleExport({ libraryOnly: true, albumTitle: 'X' })).rejects.toThrow(
       '--album-title and --no-album cannot be combined',
     )
@@ -721,7 +724,7 @@ function exportReplies(overrides: Record<string, Reply[]> = {}): Record<string, 
 describe('rawback export google', () => {
   test('previews without connecting or exporting on --dry-run', async () => {
     const h = await harness(exportReplies({ GooglePhotosStatus: [status({ account: null })] }))
-    await runGoogleExport({ albums: ['3'], dryRun: true, json: true }, h.deps)
+    await runGoogleExport({ journeys: ['3'], dryRun: true, json: true }, h.deps)
 
     expect(h.operations()).toEqual(['GooglePhotosStatus', 'GooglePhotosExportPreview'])
     expect(JSON.parse(h.stdout.join('\n'))).toEqual({

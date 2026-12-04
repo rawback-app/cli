@@ -10,7 +10,6 @@ import {
   useFragment,
 } from '@rawback/sdk'
 
-import { validatePositiveId } from './albums.ts'
 import {
   createCommandClient,
   commandOutput,
@@ -19,6 +18,7 @@ import {
 } from './command.ts'
 import { spotDocument, spotListDocument, sunPlanDocument } from './features/spots/view.ts'
 import { parseNear } from './geo.ts'
+import { validatePositiveId } from './journeys.ts'
 
 export type SpotCommandDependencies = ReadCommandDependencies
 

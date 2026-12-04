@@ -1,3 +1,4 @@
+import { kindLabel } from '../../journey-names.ts'
 import type {
   SerializedLinkShare,
   SerializedShareRecipient,
@@ -9,7 +10,7 @@ import { formatTimestamp, sanitizeCell } from '../../ui/format.ts'
 import { cell, statusCell, type UiDocument } from '../../ui/model.ts'
 
 function typeLabel(type: ShareListItem['resourceType']): string {
-  return type === 'image' ? 'photo' : type
+  return kindLabel(type)
 }
 
 function shareState(item: ShareListItem) {

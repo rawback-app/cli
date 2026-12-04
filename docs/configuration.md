@@ -498,7 +498,7 @@ any nesting depth. Credential and authentication GraphQL operations never log
 their variables or body even at `trace`. Query strings are stripped from logged
 URLs, because they carry search terms.
 
-`trace` still records file paths, album titles and other content from request
+`trace` still records file paths, journey titles and other content from request
 bodies. Turn it on to diagnose something, not as a standing setting.
 
 ### Configuration

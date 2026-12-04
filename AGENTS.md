@@ -2,7 +2,7 @@
 
 `@rawback/cli`: the terminal client for Rawback, for humans and AI agents.
 Authenticate, upload photos/RAW/video over SFTP with resumable state, search the
-library in plain language, manage albums and their multilingual articles, and
+library in plain language, manage journeys and their multilingual articles, and
 drive Canon cameras over CCAPI.
 
 It sits at the consumer end of the Rawback dependency graph: `@rawback/sdk`
@@ -15,34 +15,34 @@ scripts and a Homebrew cask — **not** published to npm.
 
 ## Commands
 
-| Command                                                  | What it does                                                 |
-| -------------------------------------------------------- | ------------------------------------------------------------ |
-| `bun run check`                                          | **The gate.** typecheck → test → lint → format:check → build |
-| `bun run dev`                                            | Run from source (`bun run src/index.ts`)                     |
-| `bun run build`                                          | Compile the standalone binary to `dist/rawback`              |
-| `bun run build:all`                                      | Cross-compile every release target (needs GoReleaser 2.17)   |
-| `bun test`                                               | Full suite                                                   |
-| `bun test test/cli.test.ts`                              | One file — use this while iterating                          |
-| `bun run typecheck` / `lint` / `format` / `format:check` | Individual steps                                             |
-| `bun run hooks:install`                                  | Install the lefthook pre-commit hooks                        |
+| Command                                                  | What it does                                                         |
+| -------------------------------------------------------- | -------------------------------------------------------------------- |
+| `bun run check`                                          | **The gate.** typecheck → test → lint → names → format:check → build |
+| `bun run dev`                                            | Run from source (`bun run src/index.ts`)                             |
+| `bun run build`                                          | Compile the standalone binary to `dist/rawback`                      |
+| `bun run build:all`                                      | Cross-compile every release target (needs GoReleaser 2.17)           |
+| `bun test`                                               | Full suite                                                           |
+| `bun test test/cli.test.ts`                              | One file — use this while iterating                                  |
+| `bun run typecheck` / `lint` / `format` / `format:check` | Individual steps                                                     |
+| `bun run hooks:install`                                  | Install the lefthook pre-commit hooks                                |
 
 `bun run check` is the required final validation; it is what CI runs. If a check
 cannot run, report exactly which command was skipped and why.
 
 ## Layout
 
-| Path                                                                              | What                                                                                                                                                                                           |
-| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/index.ts`                                                                    | `#!/usr/bin/env bun` shim; delegates to `features/cli/runtime.ts`                                                                                                                              |
-| `src/cli.ts`                                                                      | The entire yargs command tree — 89 commands, options, validation, dispatch                                                                                                                     |
-| `src/features/`                                                                   | Per-domain presenters and UI controllers (`albums/ articles/ auth/ camera/ cli/ config/ credentials/ dreams/ memory/ photos/ pricing/ shares/ social/ spots/ upload/ uploads/ usage/ videos/`) |
-| `src/ui/`                                                                         | Ink rendering, formatting, and the `CommandOutput` stdout/stderr boundary                                                                                                                      |
-| `src/camera*.ts`                                                                  | CCAPI registry, session, store, liveview, RTP, events, settings, contents, controls                                                                                                            |
-| `src/upload*.ts`, `photo-check.ts`, `video-repair.ts`                             | Transfer pipeline                                                                                                                                                                              |
-| `src/api.ts`, `client.ts`, `http.ts`, `session.ts`, `credentials.ts`, `sftp-*.ts` | SDK adapters                                                                                                                                                                                   |
-| `src/gql/`                                                                        | Generated GraphQL client — never hand-edit                                                                                                                                                     |
-| `test/`                                                                           | 45 Bun test files, flat                                                                                                                                                                        |
-| `docs/`                                                                           | `commands.md`, `configuration.md`, `development.md`                                                                                                                                            |
+| Path                                                                              | What                                                                                                                                                                                             |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/index.ts`                                                                    | `#!/usr/bin/env bun` shim; delegates to `features/cli/runtime.ts`                                                                                                                                |
+| `src/cli.ts`                                                                      | The entire yargs command tree — 89 commands, options, validation, dispatch                                                                                                                       |
+| `src/features/`                                                                   | Per-domain presenters and UI controllers (`journeys/ articles/ auth/ camera/ cli/ config/ credentials/ dreams/ memory/ photos/ pricing/ shares/ social/ spots/ upload/ uploads/ usage/ videos/`) |
+| `src/ui/`                                                                         | Ink rendering, formatting, and the `CommandOutput` stdout/stderr boundary                                                                                                                        |
+| `src/camera*.ts`                                                                  | CCAPI registry, session, store, liveview, RTP, events, settings, contents, controls                                                                                                              |
+| `src/upload*.ts`, `photo-check.ts`, `video-repair.ts`                             | Transfer pipeline                                                                                                                                                                                |
+| `src/api.ts`, `client.ts`, `http.ts`, `session.ts`, `credentials.ts`, `sftp-*.ts` | SDK adapters                                                                                                                                                                                     |
+| `src/journey-api.ts`, `journey-names.ts`                                          | The one module that spells the pinned SDK's album names, and the `album`/`journey` kind and alias-key helpers                                                                                    |
+| `test/`                                                                           | 45 Bun test files, flat                                                                                                                                                                          |
+| `docs/`                                                                           | `commands.md`, `configuration.md`, `development.md`                                                                                                                                              |
 
 ## Project snapshot
 
@@ -70,7 +70,8 @@ cannot run, report exactly which command was skipped and why.
   `src/features/<domain>/` and `src/ui/`** — output formatting moved out of the
   flat `src/*.ts` modules.
 - Author shared GraphQL operations and transport behavior in `../sdk`; this
-  repository should keep only CLI presentation and platform adapters.
+  repository should keep only CLI presentation and platform adapters. There is
+  no codegen here: typed documents come from the pinned SDK.
 - Keep secrets in `~/.rawback/`, never in repository fixtures or documentation.
 - Diagnostics go to `~/.rawback/logs/` through the SDK's pino logger, **never**
   to stdout: stdout is the `--json` contract. Records use pino's argument
@@ -136,6 +137,16 @@ platform support that the release configuration does not provide.
   one means regenerating the lockfile; CI installs `--frozen-lockfile`.
 - The binary's `--version` must equal `package.json`'s version — CI asserts it
   explicitly, so a hand-edited version fails the build.
+- A journey is what Rawback used to call an album, and the pinned SDK still
+  spells it the old way. `src/journey-api.ts` is the only module that writes
+  those album names; everything above it says journey, and it moves to
+  `services.journeys` when the SDK that has it is pinned. `rawback album` is a
+  hidden alias of `rawback journey` that keeps the album-named `--json` keys
+  (`legacyJson`, `journeyJsonKey`): scripts read them, so they stay byte-stable.
+  The API still reports a journey's kind as `album`; read kinds through
+  `isJourneyKind`. `scripts/check-album-stragglers.sh` (part of
+  `bun run check`) fails on a new `album` outside its allowlist. Google Photos'
+  own albums (`--album-title`, `--no-album`) keep the word.
 - This is the one **public** Rawback repo. Keep secrets out of fixtures,
   examples and docs; `~/.rawback/` is the only place credentials belong.
 

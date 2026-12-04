@@ -8,7 +8,6 @@ import {
   type PhotosQuery,
 } from '@rawback/sdk'
 
-import { parsePositiveIds } from './albums.ts'
 import {
   createCommandClient,
   commandOutput,
@@ -17,6 +16,7 @@ import {
 } from './command.ts'
 import { photoListDocument, photoPermissionDocument } from './features/photos/view.ts'
 import { parseNear } from './geo.ts'
+import { parsePositiveIds } from './journeys.ts'
 
 const IMAGE_STATUSES = new Set<string>(Object.values(ImageStatus))
 const IMAGE_PERMISSIONS = new Set<string>(Object.values(ImagePermission))

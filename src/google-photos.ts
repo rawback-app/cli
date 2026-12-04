@@ -19,7 +19,6 @@ import {
   RawbackGraphqlError,
 } from '@rawback/sdk'
 
-import { parsePositiveIds, validatePositiveId } from './albums.ts'
 import { commandOutput, createCommandClient, type ReadCommandDependencies } from './command.ts'
 import {
   describeGoogleErrorLabel,
@@ -32,6 +31,8 @@ import {
   pickedItemsDocument,
   type PickedItemsSummary,
 } from './features/google-photos/view.ts'
+import { journeyExportSelection } from './journey-api.ts'
+import { parsePositiveIds, validatePositiveId } from './journeys.ts'
 import { formatBytes, formatCount } from './ui/format.ts'
 import type { UiTone } from './ui/model.ts'
 import { type CommandOutput, noticeDocument } from './ui/output.tsx'
@@ -69,8 +70,8 @@ export const GOOGLE_JOB_KINDS = ['import', 'export'] as const
 export const GOOGLE_JOB_ITEM_STATUSES = ['pending', 'done', 'skipped', 'failed'] as const
 export const DEFAULT_GOOGLE_ALBUM_TITLE = 'Rawback'
 
-/** The server's cap on albums in one export selection. */
-const MAX_EXPORT_ALBUMS = 100
+/** The server's cap on journeys in one export selection. */
+const MAX_EXPORT_JOURNEYS = 100
 /** Without a terminal, one progress line at most this often, plus one per state change. */
 const PLAIN_PROGRESS_INTERVAL_MS = 30_000
 
@@ -587,8 +588,8 @@ export async function runGoogleImport(
 
 export interface GoogleExportOptions {
   all?: boolean
-  /** Album IDs whose photos to export. */
-  albums?: ReadonlyArray<string | number>
+  /** Journey IDs whose photos to export. */
+  journeys?: ReadonlyArray<string | number>
   /** Google Photos album to add the photos to; defaults to "Rawback". */
   albumTitle?: string
   dryRun?: boolean
@@ -659,23 +660,23 @@ export async function resolveGoogleExport(
   if (!(GOOGLE_EXPORT_FILES as readonly string[]).includes(file)) {
     throw new Error(`--file must be one of: ${GOOGLE_EXPORT_FILES.join(', ')}`)
   }
-  const albumIds = parsePositiveIds(options.albums, '--album')
+  const journeyIds = parsePositiveIds(options.journeys, '--journey')
   const flagImageIds = parsePositiveIds(options.images, '--image')
   const dated = options.from !== undefined || options.to !== undefined
   const byImage = flagImageIds.length > 0 || options.imagesFile !== undefined
   const chosen = [
     options.all ? '--all' : undefined,
     dated ? '--from/--to' : undefined,
-    albumIds.length > 0 ? '--album' : undefined,
+    journeyIds.length > 0 ? '--journey' : undefined,
     byImage ? '--image/--images-file' : undefined,
   ].filter((flag): flag is string => flag !== undefined)
   if (chosen.length > 1) {
     throw new Error(
-      `Choose one selection, not ${chosen.join(' and ')}: --all, --from/--to, --album, or --image/--images-file`,
+      `Choose one selection, not ${chosen.join(' and ')}: --all, --from/--to, --journey, or --image/--images-file`,
     )
   }
-  if (albumIds.length > MAX_EXPORT_ALBUMS) {
-    throw new Error(`--album accepts at most ${String(MAX_EXPORT_ALBUMS)} albums`)
+  if (journeyIds.length > MAX_EXPORT_JOURNEYS) {
+    throw new Error(`--journey accepts at most ${String(MAX_EXPORT_JOURNEYS)} journeys`)
   }
   if (options.libraryOnly && options.albumTitle !== undefined) {
     throw new Error('--album-title and --no-album cannot be combined')
@@ -702,23 +703,29 @@ export async function resolveGoogleExport(
     if (imageIds.length === 0) throw new Error('--images-file lists no photo IDs')
   }
 
-  const scope = dated ? 'date_range' : albumIds.length > 0 ? 'albums' : byImage ? 'images' : 'all'
+  const chosenBy = dated
+    ? 'date_range'
+    : journeyIds.length > 0
+      ? 'journeys'
+      : byImage
+        ? 'images'
+        : 'all'
   const selection =
-    scope === 'date_range'
+    chosenBy === 'date_range'
       ? `photos from ${from?.slice(0, 10) ?? 'the beginning'} to ${to?.slice(0, 10) ?? 'now'}`
-      : scope === 'albums'
-        ? `${plural(albumIds.length, 'album')} (${albumIds.join(', ')})`
-        : scope === 'images'
+      : chosenBy === 'journeys'
+        ? `${plural(journeyIds.length, 'journey')} (${journeyIds.join(', ')})`
+        : chosenBy === 'images'
           ? plural(imageIds.length, 'chosen photo')
           : 'all photos'
   const extras = [
-    options.includeSecret ? 'secret albums included' : undefined,
+    options.includeSecret ? 'secret journeys included' : undefined,
     options.includeArchived ? 'archived included' : undefined,
   ].filter(Boolean)
 
   return {
     input: {
-      scope,
+      ...(chosenBy === 'journeys' ? journeyExportSelection(journeyIds) : { scope: chosenBy }),
       file: file as GooglePhotosExportInput['file'],
       includeSecret: options.includeSecret ?? false,
       includeArchived: options.includeArchived ?? false,
@@ -726,8 +733,7 @@ export async function resolveGoogleExport(
       ...(albumTitle !== undefined ? { albumTitle } : {}),
       ...(from !== undefined ? { from } : {}),
       ...(to !== undefined ? { to } : {}),
-      ...(scope === 'albums' ? { albumIds } : {}),
-      ...(scope === 'images' ? { imageIds } : {}),
+      ...(chosenBy === 'images' ? { imageIds } : {}),
     },
     selection: extras.length > 0 ? `${selection} (${extras.join(', ')})` : selection,
   }
@@ -795,7 +801,7 @@ export async function runGoogleExport(
       // is checked: it must fail exactly as the real run would.
       if (preview.count > status.maxExportItems) {
         throw new Error(
-          `This selection has ${plural(preview.count, 'photo')}; one export sends at most ${formatCount(status.maxExportItems)}. Narrow it with --from/--to, --album or --image.`,
+          `This selection has ${plural(preview.count, 'photo')}; one export sends at most ${formatCount(status.maxExportItems)}. Narrow it with --from/--to, --journey or --image.`,
         )
       }
       if (options.dryRun) {

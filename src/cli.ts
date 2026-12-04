@@ -156,32 +156,44 @@ function checkConfirmable(
   return true
 }
 
-/**
- * `--no-album` reaches yargs as a `false` among the `--album` IDs, because it
- * negates the option of that name. Split it back out.
- */
-function albumSelection(values: ReadonlyArray<string | number | boolean> | undefined): {
-  albums: string[]
-  libraryOnly: boolean
-} {
-  const albums: string[] = []
-  let libraryOnly = false
-  for (const value of values ?? []) {
-    if (value === false) libraryOnly = true
-    else if (value !== true) albums.push(String(value))
-  }
-  return { albums, libraryOnly }
+const SHARE_TYPE_CHOICES = ['photo', 'journey', 'dream'] as const
+
+/** `shares list --type album` still works: it is what a journey used to be called. */
+function shareTypeChoice(value: string): string {
+  return value === 'album' ? 'journey' : value
 }
 
-function albumMetadataOptions<T>(command: Argv<T>) {
+/**
+ * `export google --album` meant two things, and still does. With IDs it is the
+ * old name of `--journey`. As `--no-album` it is about the Google Photos album
+ * (add to the library only), and reaches yargs as a `false` among those IDs,
+ * because it negates the option of that name. Split the two back out.
+ */
+function exportJourneySelection(
+  journey: ReadonlyArray<string | number> | undefined,
+  album: ReadonlyArray<string | number | boolean> | undefined,
+): {
+  journeys: string[]
+  libraryOnly: boolean
+} {
+  const journeys = (journey ?? []).map(String)
+  let libraryOnly = false
+  for (const value of album ?? []) {
+    if (value === false) libraryOnly = true
+    else if (value !== true) journeys.push(String(value))
+  }
+  return { journeys, libraryOnly }
+}
+
+function journeyMetadataOptions<T>(command: Argv<T>) {
   return command
     .option('description', {
-      describe: 'album description (use an empty value to clear it when editing)',
+      describe: 'journey description (use an empty value to clear it when editing)',
       type: 'string',
     })
     .option('permission', {
       choices: ['private', 'protected', 'public'] as const,
-      describe: 'album visibility',
+      describe: 'journey visibility',
       type: 'string',
     })
     .option('tag-id', {
@@ -190,7 +202,8 @@ function albumMetadataOptions<T>(command: Argv<T>) {
       type: 'string',
     })
     .option('date-from', {
-      describe: 'smart-filter start date (YYYY-MM-DD or RFC3339)',
+      describe:
+        'smart-filter start date (YYYY-MM-DD or RFC3339); a journey filtered by dates alone also collects your videos recorded in them',
       type: 'string',
     })
     .option('date-to', {
@@ -209,6 +222,782 @@ function albumMetadataOptions<T>(command: Argv<T>) {
       describe: 'smart-filter lens ID',
       type: 'number',
     })
+}
+
+/**
+ * The `rawback journey` command tree. A journey used to be called an album,
+ * so `rawback album` registers the tree a second time: out of the help, and
+ * with `legacyJson`, which keeps the album-named `--json` keys that scripts
+ * written against the old command read.
+ */
+function journeyCommands<T>(command: Argv<T>, legacyJson: boolean) {
+  return command
+    .command(
+      'list',
+      'list journeys for the authenticated account',
+      (list) =>
+        list
+          .option('search', {
+            describe: 'search non-secret journeys by name',
+            type: 'string',
+          })
+          .option('page', {
+            default: 1,
+            describe: 'result page',
+            type: 'number',
+          })
+          .option('page-size', {
+            default: 20,
+            describe: 'journeys per page (1-100)',
+            type: 'number',
+          })
+          .option('json', {
+            default: false,
+            describe: 'output machine-readable JSON',
+            type: 'boolean',
+          }),
+      async (args) => {
+        if (process.exitCode !== undefined && process.exitCode !== 0) return
+        const { runJourneyList } = await import('./journeys.ts')
+        await runCommand(() =>
+          runJourneyList({
+            legacyJson,
+            page: args.page,
+            pageSize: args.pageSize,
+            json: args.json,
+            ...(args.search !== undefined ? { search: args.search } : {}),
+          }),
+        )
+      },
+    )
+    .command(
+      'view <id>',
+      'show a journey and its photos',
+      (view) =>
+        view
+          .positional('id', {
+            describe: 'journey ID',
+            type: 'number',
+          })
+          .option('page', {
+            default: 1,
+            describe: 'journey image page',
+            type: 'number',
+          })
+          .option('page-size', {
+            default: 24,
+            describe: 'journey images per page (1-100)',
+            type: 'number',
+          })
+          .option('json', {
+            default: false,
+            describe: 'output machine-readable JSON',
+            type: 'boolean',
+          }),
+      async (args) => {
+        if (process.exitCode !== undefined && process.exitCode !== 0) return
+        const { runJourneyView } = await import('./journeys.ts')
+        await runCommand(() =>
+          runJourneyView({
+            legacyJson,
+            id: args.id!,
+            page: args.page,
+            pageSize: args.pageSize,
+            json: args.json,
+          }),
+        )
+      },
+    )
+    .command(
+      'create',
+      'create a journey',
+      (create) =>
+        journeyMetadataOptions(
+          create
+            .option('name', {
+              demandOption: true,
+              describe: 'journey name',
+              type: 'string',
+            })
+            .option('json', {
+              default: false,
+              describe: 'output machine-readable JSON',
+              type: 'boolean',
+            }),
+        ).default('permission', 'private'),
+      async (args) => {
+        if (process.exitCode !== undefined && process.exitCode !== 0) return
+        const { runJourneyCreate } = await import('./journeys.ts')
+        await runCommand(() =>
+          runJourneyCreate({
+            name: args.name,
+            permission: args.permission,
+            json: args.json,
+            ...(args.description !== undefined ? { description: args.description } : {}),
+            ...(args.tagId !== undefined ? { tagId: args.tagId } : {}),
+            ...(args.dateFrom !== undefined ? { dateFrom: args.dateFrom } : {}),
+            ...(args.dateTo !== undefined ? { dateTo: args.dateTo } : {}),
+            ...(args.timezone !== undefined ? { timezone: args.timezone } : {}),
+            ...(args.cameraId !== undefined ? { cameraId: args.cameraId } : {}),
+            ...(args.lensId !== undefined ? { lensId: args.lensId } : {}),
+          }),
+        )
+      },
+    )
+    .command(
+      'edit <id>',
+      'edit journey metadata and smart filters',
+      (edit) =>
+        journeyMetadataOptions(
+          edit
+            .positional('id', {
+              describe: 'journey ID',
+              type: 'number',
+            })
+            .option('name', {
+              describe: 'journey name',
+              type: 'string',
+            })
+            .option('cover-image-id', {
+              describe: 'cover image ID',
+              type: 'number',
+            })
+            .option('clear-tags', {
+              default: false,
+              describe: 'remove all smart-filter tags',
+              type: 'boolean',
+            })
+            .option('clear-date-from', {
+              default: false,
+              describe: 'clear the smart-filter start date',
+              type: 'boolean',
+            })
+            .option('clear-date-to', {
+              default: false,
+              describe: 'clear the smart-filter end date',
+              type: 'boolean',
+            })
+            .option('clear-timezone', {
+              default: false,
+              describe: 'clear the smart-filter timezone',
+              type: 'boolean',
+            })
+            .option('clear-camera', {
+              default: false,
+              describe: 'clear the smart-filter camera',
+              type: 'boolean',
+            })
+            .option('clear-lens', {
+              default: false,
+              describe: 'clear the smart-filter lens',
+              type: 'boolean',
+            })
+            .option('json', {
+              default: false,
+              describe: 'output machine-readable JSON',
+              type: 'boolean',
+            }),
+        ),
+      async (args) => {
+        if (process.exitCode !== undefined && process.exitCode !== 0) return
+        const { runJourneyEdit } = await import('./journeys.ts')
+        await runCommand(() =>
+          runJourneyEdit({
+            id: args.id!,
+            json: args.json,
+            clearTags: args.clearTags,
+            clearDateFrom: args.clearDateFrom,
+            clearDateTo: args.clearDateTo,
+            clearTimezone: args.clearTimezone,
+            clearCamera: args.clearCamera,
+            clearLens: args.clearLens,
+            ...(args.name !== undefined ? { name: args.name } : {}),
+            ...(args.description !== undefined ? { description: args.description } : {}),
+            ...(args.permission !== undefined ? { permission: args.permission } : {}),
+            ...(args.coverImageId !== undefined ? { coverImageId: args.coverImageId } : {}),
+            ...(args.tagId !== undefined ? { tagId: args.tagId } : {}),
+            ...(args.dateFrom !== undefined ? { dateFrom: args.dateFrom } : {}),
+            ...(args.dateTo !== undefined ? { dateTo: args.dateTo } : {}),
+            ...(args.timezone !== undefined ? { timezone: args.timezone } : {}),
+            ...(args.cameraId !== undefined ? { cameraId: args.cameraId } : {}),
+            ...(args.lensId !== undefined ? { lensId: args.lensId } : {}),
+          }),
+        )
+      },
+    )
+    .command(
+      'delete <id>',
+      'delete a journey',
+      (remove) =>
+        remove
+          .positional('id', {
+            describe: 'journey ID',
+            type: 'number',
+          })
+          .option('force', {
+            default: false,
+            describe: 'delete without confirmation',
+            type: 'boolean',
+          })
+          .option('json', {
+            default: false,
+            describe: 'output machine-readable JSON',
+            type: 'boolean',
+          }),
+      async (args) => {
+        if (process.exitCode !== undefined && process.exitCode !== 0) return
+        const { runJourneyDelete } = await import('./journeys.ts')
+        await runCommand(
+          () => runJourneyDelete({ id: args.id!, force: args.force, json: args.json }),
+          'Journey operation cancelled.',
+        )
+      },
+    )
+    .command(
+      'refresh <id>',
+      'recollect the photos matching a journey smart filter',
+      (refresh) =>
+        refresh
+          .positional('id', {
+            describe: 'journey ID',
+            type: 'number',
+          })
+          .option('json', {
+            default: false,
+            describe: 'output machine-readable JSON',
+            type: 'boolean',
+          }),
+      async (args) => {
+        if (process.exitCode !== undefined && process.exitCode !== 0) return
+        const { runJourneyRefresh } = await import('./journeys.ts')
+        await runCommand(
+          () => runJourneyRefresh({ id: args.id!, json: args.json }),
+          'Journey operation cancelled.',
+        )
+      },
+    )
+    .command(
+      'image',
+      'manage journey photo membership',
+      (image) =>
+        image
+          .command(
+            'add <journey-id> <image-ids..>',
+            'add one or more photos to a journey',
+            (add) =>
+              add
+                .positional('journey-id', {
+                  describe: 'journey ID',
+                  type: 'number',
+                })
+                .positional('image-ids', {
+                  array: true,
+                  describe: 'image IDs (space or comma-separated)',
+                  type: 'string',
+                })
+                .option('json', {
+                  default: false,
+                  describe: 'output machine-readable JSON',
+                  type: 'boolean',
+                }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runJourneyImageAdd } = await import('./journeys.ts')
+              await runCommand(() =>
+                runJourneyImageAdd({
+                  legacyJson,
+                  journeyId: args.journeyId!,
+                  imageIds: args.imageIds ?? [],
+                  json: args.json,
+                }),
+              )
+            },
+          )
+          .command(
+            'remove <journey-id> <image-ids..>',
+            'remove one or more photos from a journey',
+            (remove) =>
+              remove
+                .positional('journey-id', {
+                  describe: 'journey ID',
+                  type: 'number',
+                })
+                .positional('image-ids', {
+                  array: true,
+                  describe: 'image IDs (space or comma-separated)',
+                  type: 'string',
+                })
+                .option('force', {
+                  default: false,
+                  describe: 'remove without confirmation',
+                  type: 'boolean',
+                })
+                .option('json', {
+                  default: false,
+                  describe: 'output machine-readable JSON',
+                  type: 'boolean',
+                }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runJourneyImageRemove } = await import('./journeys.ts')
+              await runCommand(
+                () =>
+                  runJourneyImageRemove({
+                    legacyJson,
+                    journeyId: args.journeyId!,
+                    imageIds: args.imageIds ?? [],
+                    force: args.force,
+                    json: args.json,
+                  }),
+                'Journey operation cancelled.',
+              )
+            },
+          )
+          .demandCommand(1, 'Choose a journey image command: add or remove')
+          .strict(),
+      () => {},
+    )
+    .command(
+      'tag',
+      'manage journey smart-filter tags',
+      (tag) =>
+        tag
+          .command(
+            'add <journey-id> <tag-ids..>',
+            'add one or more tags to a journey',
+            (add) =>
+              add
+                .positional('journey-id', {
+                  describe: 'journey ID',
+                  type: 'number',
+                })
+                .positional('tag-ids', {
+                  array: true,
+                  describe: 'tag IDs',
+                  type: 'string',
+                })
+                .option('json', {
+                  default: false,
+                  describe: 'output machine-readable JSON',
+                  type: 'boolean',
+                }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runJourneyTagAdd } = await import('./journeys.ts')
+              await runCommand(() =>
+                runJourneyTagAdd({
+                  journeyId: args.journeyId!,
+                  tagIds: args.tagIds ?? [],
+                  json: args.json,
+                }),
+              )
+            },
+          )
+          .command(
+            'remove <journey-id> <tag-ids..>',
+            'remove one or more tags from a journey',
+            (remove) =>
+              remove
+                .positional('journey-id', {
+                  describe: 'journey ID',
+                  type: 'number',
+                })
+                .positional('tag-ids', {
+                  array: true,
+                  describe: 'tag IDs',
+                  type: 'string',
+                })
+                .option('json', {
+                  default: false,
+                  describe: 'output machine-readable JSON',
+                  type: 'boolean',
+                }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runJourneyTagRemove } = await import('./journeys.ts')
+              await runCommand(() =>
+                runJourneyTagRemove({
+                  journeyId: args.journeyId!,
+                  tagIds: args.tagIds ?? [],
+                  json: args.json,
+                }),
+              )
+            },
+          )
+          .demandCommand(1, 'Choose a journey tag command: add or remove')
+          .strict(),
+      () => {},
+    )
+    .command(
+      'article',
+      'manage journey articles',
+      (article) =>
+        article
+          .command(
+            'translate <journey-id>',
+            'translate and save for 10 credits; shares article visibility',
+            (builder) =>
+              builder
+                .positional('journey-id', { type: 'number', demandOption: true })
+                .option('from', { type: 'string', describe: 'source language' })
+                .option('to', { type: 'string', describe: 'target language' })
+                .option('language', { type: 'string', describe: 'version language' })
+                .option('overwrite', {
+                  type: 'boolean',
+                  default: false,
+                  describe: 'replace an existing target version',
+                })
+                .option('json', { type: 'boolean', default: false }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runArticleLanguage } = await import('./articles.ts')
+              await runCommand(() =>
+                runArticleLanguage('translate', {
+                  journeyId: args.journeyId!,
+                  json: args.json,
+                  overwrite: args.overwrite,
+                  ...(args.from ? { from: args.from } : {}),
+                  ...(args.to ? { to: args.to } : {}),
+                  ...(args.language ? { language: args.language } : {}),
+                }),
+              )
+            },
+          )
+
+          .command(
+            'versions <journey-id>',
+            'list article language versions',
+            (builder) =>
+              builder
+                .positional('journey-id', { type: 'number', demandOption: true })
+                .option('from', { type: 'string', describe: 'source language' })
+                .option('to', { type: 'string', describe: 'target language' })
+                .option('language', { type: 'string', describe: 'version language' })
+                .option('overwrite', {
+                  type: 'boolean',
+                  default: false,
+                  describe: 'replace an existing target version',
+                })
+                .option('json', { type: 'boolean', default: false }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runArticleLanguage } = await import('./articles.ts')
+              await runCommand(() =>
+                runArticleLanguage('versions', {
+                  journeyId: args.journeyId!,
+                  json: args.json,
+                  overwrite: args.overwrite,
+                  ...(args.from ? { from: args.from } : {}),
+                  ...(args.to ? { to: args.to } : {}),
+                  ...(args.language ? { language: args.language } : {}),
+                }),
+              )
+            },
+          )
+
+          .command(
+            'default <journey-id>',
+            'set the default article language',
+            (builder) =>
+              builder
+                .positional('journey-id', { type: 'number', demandOption: true })
+                .option('from', { type: 'string', describe: 'source language' })
+                .option('to', { type: 'string', describe: 'target language' })
+                .option('language', { type: 'string', describe: 'version language' })
+                .option('overwrite', {
+                  type: 'boolean',
+                  default: false,
+                  describe: 'replace an existing target version',
+                })
+                .option('json', { type: 'boolean', default: false }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runArticleLanguage } = await import('./articles.ts')
+              await runCommand(() =>
+                runArticleLanguage('default', {
+                  journeyId: args.journeyId!,
+                  json: args.json,
+                  overwrite: args.overwrite,
+                  ...(args.from ? { from: args.from } : {}),
+                  ...(args.to ? { to: args.to } : {}),
+                  ...(args.language ? { language: args.language } : {}),
+                }),
+              )
+            },
+          )
+
+          .command(
+            'label <journey-id>',
+            'label an existing language version',
+            (builder) =>
+              builder
+                .positional('journey-id', { type: 'number', demandOption: true })
+                .option('from', { type: 'string', describe: 'source language' })
+                .option('to', { type: 'string', describe: 'target language' })
+                .option('language', { type: 'string', describe: 'version language' })
+                .option('overwrite', {
+                  type: 'boolean',
+                  default: false,
+                  describe: 'replace an existing target version',
+                })
+                .option('json', { type: 'boolean', default: false }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runArticleLanguage } = await import('./articles.ts')
+              await runCommand(() =>
+                runArticleLanguage('label', {
+                  journeyId: args.journeyId!,
+                  json: args.json,
+                  overwrite: args.overwrite,
+                  ...(args.from ? { from: args.from } : {}),
+                  ...(args.to ? { to: args.to } : {}),
+                  ...(args.language ? { language: args.language } : {}),
+                }),
+              )
+            },
+          )
+
+          .command(
+            'delete-version <journey-id>',
+            'delete a non-default language version',
+            (builder) =>
+              builder
+                .positional('journey-id', { type: 'number', demandOption: true })
+                .option('from', { type: 'string', describe: 'source language' })
+                .option('to', { type: 'string', describe: 'target language' })
+                .option('language', { type: 'string', describe: 'version language' })
+                .option('overwrite', {
+                  type: 'boolean',
+                  default: false,
+                  describe: 'replace an existing target version',
+                })
+                .option('json', { type: 'boolean', default: false }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runArticleLanguage } = await import('./articles.ts')
+              await runCommand(() =>
+                runArticleLanguage('delete-version', {
+                  journeyId: args.journeyId!,
+                  json: args.json,
+                  overwrite: args.overwrite,
+                  ...(args.from ? { from: args.from } : {}),
+                  ...(args.to ? { to: args.to } : {}),
+                  ...(args.language ? { language: args.language } : {}),
+                }),
+              )
+            },
+          )
+
+          .command(
+            'list',
+            'list journey articles',
+            (list) =>
+              list
+                .option('page', {
+                  default: 1,
+                  describe: 'result page',
+                  type: 'number',
+                })
+                .option('page-size', {
+                  default: 12,
+                  describe: 'articles per page (1-100)',
+                  type: 'number',
+                })
+                .option('json', {
+                  default: false,
+                  describe: 'output machine-readable JSON',
+                  type: 'boolean',
+                }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runArticleList } = await import('./articles.ts')
+              await runCommand(() =>
+                runArticleList({
+                  legacyJson,
+                  page: args.page,
+                  pageSize: args.pageSize,
+                  json: args.json,
+                }),
+              )
+            },
+          )
+          .command(
+            'view <journey-id>',
+            'show a journey article',
+            (view) =>
+              view
+                .positional('journey-id', {
+                  describe: 'journey ID',
+                  type: 'number',
+                })
+                .option('language', { type: 'string', describe: 'article language tag' })
+                .option('content-only', {
+                  default: false,
+                  describe: 'output only stored Markdown content',
+                  type: 'boolean',
+                })
+                .option('json', {
+                  default: false,
+                  describe: 'output machine-readable JSON',
+                  type: 'boolean',
+                })
+                .check((args) => {
+                  if (args.contentOnly && args.json) {
+                    throw new Error('--content-only and --json cannot be used together')
+                  }
+                  return true
+                }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runArticleView } = await import('./articles.ts')
+              await runCommand(() =>
+                runArticleView({
+                  legacyJson,
+                  journeyId: args.journeyId!,
+                  ...(args.language ? { language: args.language } : {}),
+                  contentOnly: args.contentOnly,
+                  json: args.json,
+                }),
+              )
+            },
+          )
+          .command(
+            'edit <journey-id>',
+            'create or edit a journey article',
+            (edit) =>
+              edit
+                .positional('journey-id', {
+                  describe: 'journey ID',
+                  type: 'number',
+                })
+                .option('language', { type: 'string', describe: 'article language tag' })
+                .option('title', {
+                  describe: 'article title',
+                  type: 'string',
+                })
+                .option('content-file', {
+                  coerce: expandHomePath,
+                  describe: 'Markdown file, or - to read stdin',
+                  type: 'string',
+                })
+                .option('json', {
+                  default: false,
+                  describe: 'output machine-readable JSON',
+                  type: 'boolean',
+                })
+                .check((args) => {
+                  if (args.title === undefined && args.contentFile === undefined) {
+                    throw new Error(
+                      'rawback journey article edit requires --title or --content-file',
+                    )
+                  }
+                  return true
+                }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runArticleEdit } = await import('./articles.ts')
+              await runCommand(() =>
+                runArticleEdit({
+                  legacyJson,
+                  journeyId: args.journeyId!,
+                  ...(args.language ? { language: args.language } : {}),
+                  json: args.json,
+                  ...(args.title !== undefined ? { title: args.title } : {}),
+                  ...(args.contentFile !== undefined ? { contentFile: args.contentFile } : {}),
+                }),
+              )
+            },
+          )
+          .command(
+            'publish <journey-id>',
+            'publish a journey article',
+            (publish) =>
+              publish
+                .positional('journey-id', {
+                  describe: 'journey ID',
+                  type: 'number',
+                })
+                .option('json', {
+                  default: false,
+                  describe: 'output machine-readable JSON',
+                  type: 'boolean',
+                }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runArticlePublish } = await import('./articles.ts')
+              await runCommand(() =>
+                runArticlePublish({ legacyJson, journeyId: args.journeyId!, json: args.json }),
+              )
+            },
+          )
+          .command(
+            'unpublish <journey-id>',
+            'return a journey article to draft',
+            (unpublish) =>
+              unpublish
+                .positional('journey-id', {
+                  describe: 'journey ID',
+                  type: 'number',
+                })
+                .option('json', {
+                  default: false,
+                  describe: 'output machine-readable JSON',
+                  type: 'boolean',
+                }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runArticleUnpublish } = await import('./articles.ts')
+              await runCommand(() =>
+                runArticleUnpublish({ legacyJson, journeyId: args.journeyId!, json: args.json }),
+              )
+            },
+          )
+          .command(
+            'delete <journey-id>',
+            'delete a journey article',
+            (remove) =>
+              remove
+                .positional('journey-id', {
+                  describe: 'journey ID',
+                  type: 'number',
+                })
+                .option('force', {
+                  default: false,
+                  describe: 'delete without confirmation',
+                  type: 'boolean',
+                })
+                .option('json', {
+                  default: false,
+                  describe: 'output machine-readable JSON',
+                  type: 'boolean',
+                }),
+            async (args) => {
+              if (process.exitCode !== undefined && process.exitCode !== 0) return
+              const { runArticleDelete } = await import('./articles.ts')
+              await runCommand(
+                () =>
+                  runArticleDelete({
+                    legacyJson,
+                    journeyId: args.journeyId!,
+                    force: args.force,
+                    json: args.json,
+                  }),
+                'Article operation cancelled.',
+              )
+            },
+          )
+          .demandCommand(
+            1,
+            'Choose a journey article command: list, view, edit, publish, unpublish, or delete',
+          )
+          .strict(),
+      () => {},
+    )
+    .demandCommand(
+      1,
+      'Choose a journey command: list, view, create, edit, delete, refresh, image, tag, or article',
+    )
+    .strict()
 }
 
 export function createProgram(version: string, output = new CommandOutput()): Argv {
@@ -1405,770 +2194,15 @@ export function createProgram(version: string, output = new CommandOutput()): Ar
       () => {},
     )
     .command(
+      'journey',
+      'manage journeys and journey articles',
+      (command) => journeyCommands(command, false),
+      () => {},
+    )
+    .command(
       'album',
-      'manage albums and album articles',
-      (command) =>
-        command
-          .command(
-            'list',
-            'list albums for the authenticated account',
-            (list) =>
-              list
-                .option('search', {
-                  describe: 'search non-secret albums by name',
-                  type: 'string',
-                })
-                .option('page', {
-                  default: 1,
-                  describe: 'result page',
-                  type: 'number',
-                })
-                .option('page-size', {
-                  default: 20,
-                  describe: 'albums per page (1-100)',
-                  type: 'number',
-                })
-                .option('json', {
-                  default: false,
-                  describe: 'output machine-readable JSON',
-                  type: 'boolean',
-                }),
-            async (args) => {
-              if (process.exitCode !== undefined && process.exitCode !== 0) return
-              const { runAlbumList } = await import('./albums.ts')
-              await runCommand(() =>
-                runAlbumList({
-                  page: args.page,
-                  pageSize: args.pageSize,
-                  json: args.json,
-                  ...(args.search !== undefined ? { search: args.search } : {}),
-                }),
-              )
-            },
-          )
-          .command(
-            'view <id>',
-            'show an album and its photos',
-            (view) =>
-              view
-                .positional('id', {
-                  describe: 'album ID',
-                  type: 'number',
-                })
-                .option('page', {
-                  default: 1,
-                  describe: 'album image page',
-                  type: 'number',
-                })
-                .option('page-size', {
-                  default: 24,
-                  describe: 'album images per page (1-100)',
-                  type: 'number',
-                })
-                .option('json', {
-                  default: false,
-                  describe: 'output machine-readable JSON',
-                  type: 'boolean',
-                }),
-            async (args) => {
-              if (process.exitCode !== undefined && process.exitCode !== 0) return
-              const { runAlbumView } = await import('./albums.ts')
-              await runCommand(() =>
-                runAlbumView({
-                  id: args.id!,
-                  page: args.page,
-                  pageSize: args.pageSize,
-                  json: args.json,
-                }),
-              )
-            },
-          )
-          .command(
-            'create',
-            'create an album',
-            (create) =>
-              albumMetadataOptions(
-                create
-                  .option('name', {
-                    demandOption: true,
-                    describe: 'album name',
-                    type: 'string',
-                  })
-                  .option('json', {
-                    default: false,
-                    describe: 'output machine-readable JSON',
-                    type: 'boolean',
-                  }),
-              ).default('permission', 'private'),
-            async (args) => {
-              if (process.exitCode !== undefined && process.exitCode !== 0) return
-              const { runAlbumCreate } = await import('./albums.ts')
-              await runCommand(() =>
-                runAlbumCreate({
-                  name: args.name,
-                  permission: args.permission,
-                  json: args.json,
-                  ...(args.description !== undefined ? { description: args.description } : {}),
-                  ...(args.tagId !== undefined ? { tagId: args.tagId } : {}),
-                  ...(args.dateFrom !== undefined ? { dateFrom: args.dateFrom } : {}),
-                  ...(args.dateTo !== undefined ? { dateTo: args.dateTo } : {}),
-                  ...(args.timezone !== undefined ? { timezone: args.timezone } : {}),
-                  ...(args.cameraId !== undefined ? { cameraId: args.cameraId } : {}),
-                  ...(args.lensId !== undefined ? { lensId: args.lensId } : {}),
-                }),
-              )
-            },
-          )
-          .command(
-            'edit <id>',
-            'edit album metadata and smart filters',
-            (edit) =>
-              albumMetadataOptions(
-                edit
-                  .positional('id', {
-                    describe: 'album ID',
-                    type: 'number',
-                  })
-                  .option('name', {
-                    describe: 'album name',
-                    type: 'string',
-                  })
-                  .option('cover-image-id', {
-                    describe: 'cover image ID',
-                    type: 'number',
-                  })
-                  .option('clear-tags', {
-                    default: false,
-                    describe: 'remove all smart-filter tags',
-                    type: 'boolean',
-                  })
-                  .option('clear-date-from', {
-                    default: false,
-                    describe: 'clear the smart-filter start date',
-                    type: 'boolean',
-                  })
-                  .option('clear-date-to', {
-                    default: false,
-                    describe: 'clear the smart-filter end date',
-                    type: 'boolean',
-                  })
-                  .option('clear-timezone', {
-                    default: false,
-                    describe: 'clear the smart-filter timezone',
-                    type: 'boolean',
-                  })
-                  .option('clear-camera', {
-                    default: false,
-                    describe: 'clear the smart-filter camera',
-                    type: 'boolean',
-                  })
-                  .option('clear-lens', {
-                    default: false,
-                    describe: 'clear the smart-filter lens',
-                    type: 'boolean',
-                  })
-                  .option('json', {
-                    default: false,
-                    describe: 'output machine-readable JSON',
-                    type: 'boolean',
-                  }),
-              ),
-            async (args) => {
-              if (process.exitCode !== undefined && process.exitCode !== 0) return
-              const { runAlbumEdit } = await import('./albums.ts')
-              await runCommand(() =>
-                runAlbumEdit({
-                  id: args.id!,
-                  json: args.json,
-                  clearTags: args.clearTags,
-                  clearDateFrom: args.clearDateFrom,
-                  clearDateTo: args.clearDateTo,
-                  clearTimezone: args.clearTimezone,
-                  clearCamera: args.clearCamera,
-                  clearLens: args.clearLens,
-                  ...(args.name !== undefined ? { name: args.name } : {}),
-                  ...(args.description !== undefined ? { description: args.description } : {}),
-                  ...(args.permission !== undefined ? { permission: args.permission } : {}),
-                  ...(args.coverImageId !== undefined ? { coverImageId: args.coverImageId } : {}),
-                  ...(args.tagId !== undefined ? { tagId: args.tagId } : {}),
-                  ...(args.dateFrom !== undefined ? { dateFrom: args.dateFrom } : {}),
-                  ...(args.dateTo !== undefined ? { dateTo: args.dateTo } : {}),
-                  ...(args.timezone !== undefined ? { timezone: args.timezone } : {}),
-                  ...(args.cameraId !== undefined ? { cameraId: args.cameraId } : {}),
-                  ...(args.lensId !== undefined ? { lensId: args.lensId } : {}),
-                }),
-              )
-            },
-          )
-          .command(
-            'delete <id>',
-            'delete an album',
-            (remove) =>
-              remove
-                .positional('id', {
-                  describe: 'album ID',
-                  type: 'number',
-                })
-                .option('force', {
-                  default: false,
-                  describe: 'delete without confirmation',
-                  type: 'boolean',
-                })
-                .option('json', {
-                  default: false,
-                  describe: 'output machine-readable JSON',
-                  type: 'boolean',
-                }),
-            async (args) => {
-              if (process.exitCode !== undefined && process.exitCode !== 0) return
-              const { runAlbumDelete } = await import('./albums.ts')
-              await runCommand(
-                () => runAlbumDelete({ id: args.id!, force: args.force, json: args.json }),
-                'Album operation cancelled.',
-              )
-            },
-          )
-          .command(
-            'refresh <id>',
-            'recollect the photos matching an album smart filter',
-            (refresh) =>
-              refresh
-                .positional('id', {
-                  describe: 'album ID',
-                  type: 'number',
-                })
-                .option('json', {
-                  default: false,
-                  describe: 'output machine-readable JSON',
-                  type: 'boolean',
-                }),
-            async (args) => {
-              if (process.exitCode !== undefined && process.exitCode !== 0) return
-              const { runAlbumRefresh } = await import('./albums.ts')
-              await runCommand(
-                () => runAlbumRefresh({ id: args.id!, json: args.json }),
-                'Album operation cancelled.',
-              )
-            },
-          )
-          .command(
-            'image',
-            'manage album photo membership',
-            (image) =>
-              image
-                .command(
-                  'add <album-id> <image-ids..>',
-                  'add one or more photos to an album',
-                  (add) =>
-                    add
-                      .positional('album-id', {
-                        describe: 'album ID',
-                        type: 'number',
-                      })
-                      .positional('image-ids', {
-                        array: true,
-                        describe: 'image IDs (space or comma-separated)',
-                        type: 'string',
-                      })
-                      .option('json', {
-                        default: false,
-                        describe: 'output machine-readable JSON',
-                        type: 'boolean',
-                      }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runAlbumImageAdd } = await import('./albums.ts')
-                    await runCommand(() =>
-                      runAlbumImageAdd({
-                        albumId: args.albumId!,
-                        imageIds: args.imageIds ?? [],
-                        json: args.json,
-                      }),
-                    )
-                  },
-                )
-                .command(
-                  'remove <album-id> <image-ids..>',
-                  'remove one or more photos from an album',
-                  (remove) =>
-                    remove
-                      .positional('album-id', {
-                        describe: 'album ID',
-                        type: 'number',
-                      })
-                      .positional('image-ids', {
-                        array: true,
-                        describe: 'image IDs (space or comma-separated)',
-                        type: 'string',
-                      })
-                      .option('force', {
-                        default: false,
-                        describe: 'remove without confirmation',
-                        type: 'boolean',
-                      })
-                      .option('json', {
-                        default: false,
-                        describe: 'output machine-readable JSON',
-                        type: 'boolean',
-                      }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runAlbumImageRemove } = await import('./albums.ts')
-                    await runCommand(
-                      () =>
-                        runAlbumImageRemove({
-                          albumId: args.albumId!,
-                          imageIds: args.imageIds ?? [],
-                          force: args.force,
-                          json: args.json,
-                        }),
-                      'Album operation cancelled.',
-                    )
-                  },
-                )
-                .demandCommand(1, 'Choose an album image command: add or remove')
-                .strict(),
-            () => {},
-          )
-          .command(
-            'tag',
-            'manage album smart-filter tags',
-            (tag) =>
-              tag
-                .command(
-                  'add <album-id> <tag-ids..>',
-                  'add one or more tags to an album',
-                  (add) =>
-                    add
-                      .positional('album-id', {
-                        describe: 'album ID',
-                        type: 'number',
-                      })
-                      .positional('tag-ids', {
-                        array: true,
-                        describe: 'tag IDs',
-                        type: 'string',
-                      })
-                      .option('json', {
-                        default: false,
-                        describe: 'output machine-readable JSON',
-                        type: 'boolean',
-                      }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runAlbumTagAdd } = await import('./albums.ts')
-                    await runCommand(() =>
-                      runAlbumTagAdd({
-                        albumId: args.albumId!,
-                        tagIds: args.tagIds ?? [],
-                        json: args.json,
-                      }),
-                    )
-                  },
-                )
-                .command(
-                  'remove <album-id> <tag-ids..>',
-                  'remove one or more tags from an album',
-                  (remove) =>
-                    remove
-                      .positional('album-id', {
-                        describe: 'album ID',
-                        type: 'number',
-                      })
-                      .positional('tag-ids', {
-                        array: true,
-                        describe: 'tag IDs',
-                        type: 'string',
-                      })
-                      .option('json', {
-                        default: false,
-                        describe: 'output machine-readable JSON',
-                        type: 'boolean',
-                      }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runAlbumTagRemove } = await import('./albums.ts')
-                    await runCommand(() =>
-                      runAlbumTagRemove({
-                        albumId: args.albumId!,
-                        tagIds: args.tagIds ?? [],
-                        json: args.json,
-                      }),
-                    )
-                  },
-                )
-                .demandCommand(1, 'Choose an album tag command: add or remove')
-                .strict(),
-            () => {},
-          )
-          .command(
-            'article',
-            'manage album articles',
-            (article) =>
-              article
-                .command(
-                  'translate <album-id>',
-                  'translate and save for 10 credits; shares article visibility',
-                  (builder) =>
-                    builder
-                      .positional('album-id', { type: 'number', demandOption: true })
-                      .option('from', { type: 'string', describe: 'source language' })
-                      .option('to', { type: 'string', describe: 'target language' })
-                      .option('language', { type: 'string', describe: 'version language' })
-                      .option('overwrite', {
-                        type: 'boolean',
-                        default: false,
-                        describe: 'replace an existing target version',
-                      })
-                      .option('json', { type: 'boolean', default: false }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runArticleLanguage } = await import('./articles.ts')
-                    await runCommand(() =>
-                      runArticleLanguage('translate', {
-                        albumId: args.albumId!,
-                        json: args.json,
-                        overwrite: args.overwrite,
-                        ...(args.from ? { from: args.from } : {}),
-                        ...(args.to ? { to: args.to } : {}),
-                        ...(args.language ? { language: args.language } : {}),
-                      }),
-                    )
-                  },
-                )
-
-                .command(
-                  'versions <album-id>',
-                  'list article language versions',
-                  (builder) =>
-                    builder
-                      .positional('album-id', { type: 'number', demandOption: true })
-                      .option('from', { type: 'string', describe: 'source language' })
-                      .option('to', { type: 'string', describe: 'target language' })
-                      .option('language', { type: 'string', describe: 'version language' })
-                      .option('overwrite', {
-                        type: 'boolean',
-                        default: false,
-                        describe: 'replace an existing target version',
-                      })
-                      .option('json', { type: 'boolean', default: false }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runArticleLanguage } = await import('./articles.ts')
-                    await runCommand(() =>
-                      runArticleLanguage('versions', {
-                        albumId: args.albumId!,
-                        json: args.json,
-                        overwrite: args.overwrite,
-                        ...(args.from ? { from: args.from } : {}),
-                        ...(args.to ? { to: args.to } : {}),
-                        ...(args.language ? { language: args.language } : {}),
-                      }),
-                    )
-                  },
-                )
-
-                .command(
-                  'default <album-id>',
-                  'set the default article language',
-                  (builder) =>
-                    builder
-                      .positional('album-id', { type: 'number', demandOption: true })
-                      .option('from', { type: 'string', describe: 'source language' })
-                      .option('to', { type: 'string', describe: 'target language' })
-                      .option('language', { type: 'string', describe: 'version language' })
-                      .option('overwrite', {
-                        type: 'boolean',
-                        default: false,
-                        describe: 'replace an existing target version',
-                      })
-                      .option('json', { type: 'boolean', default: false }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runArticleLanguage } = await import('./articles.ts')
-                    await runCommand(() =>
-                      runArticleLanguage('default', {
-                        albumId: args.albumId!,
-                        json: args.json,
-                        overwrite: args.overwrite,
-                        ...(args.from ? { from: args.from } : {}),
-                        ...(args.to ? { to: args.to } : {}),
-                        ...(args.language ? { language: args.language } : {}),
-                      }),
-                    )
-                  },
-                )
-
-                .command(
-                  'label <album-id>',
-                  'label an existing language version',
-                  (builder) =>
-                    builder
-                      .positional('album-id', { type: 'number', demandOption: true })
-                      .option('from', { type: 'string', describe: 'source language' })
-                      .option('to', { type: 'string', describe: 'target language' })
-                      .option('language', { type: 'string', describe: 'version language' })
-                      .option('overwrite', {
-                        type: 'boolean',
-                        default: false,
-                        describe: 'replace an existing target version',
-                      })
-                      .option('json', { type: 'boolean', default: false }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runArticleLanguage } = await import('./articles.ts')
-                    await runCommand(() =>
-                      runArticleLanguage('label', {
-                        albumId: args.albumId!,
-                        json: args.json,
-                        overwrite: args.overwrite,
-                        ...(args.from ? { from: args.from } : {}),
-                        ...(args.to ? { to: args.to } : {}),
-                        ...(args.language ? { language: args.language } : {}),
-                      }),
-                    )
-                  },
-                )
-
-                .command(
-                  'delete-version <album-id>',
-                  'delete a non-default language version',
-                  (builder) =>
-                    builder
-                      .positional('album-id', { type: 'number', demandOption: true })
-                      .option('from', { type: 'string', describe: 'source language' })
-                      .option('to', { type: 'string', describe: 'target language' })
-                      .option('language', { type: 'string', describe: 'version language' })
-                      .option('overwrite', {
-                        type: 'boolean',
-                        default: false,
-                        describe: 'replace an existing target version',
-                      })
-                      .option('json', { type: 'boolean', default: false }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runArticleLanguage } = await import('./articles.ts')
-                    await runCommand(() =>
-                      runArticleLanguage('delete-version', {
-                        albumId: args.albumId!,
-                        json: args.json,
-                        overwrite: args.overwrite,
-                        ...(args.from ? { from: args.from } : {}),
-                        ...(args.to ? { to: args.to } : {}),
-                        ...(args.language ? { language: args.language } : {}),
-                      }),
-                    )
-                  },
-                )
-
-                .command(
-                  'list',
-                  'list album articles',
-                  (list) =>
-                    list
-                      .option('page', {
-                        default: 1,
-                        describe: 'result page',
-                        type: 'number',
-                      })
-                      .option('page-size', {
-                        default: 12,
-                        describe: 'articles per page (1-100)',
-                        type: 'number',
-                      })
-                      .option('json', {
-                        default: false,
-                        describe: 'output machine-readable JSON',
-                        type: 'boolean',
-                      }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runArticleList } = await import('./articles.ts')
-                    await runCommand(() =>
-                      runArticleList({
-                        page: args.page,
-                        pageSize: args.pageSize,
-                        json: args.json,
-                      }),
-                    )
-                  },
-                )
-                .command(
-                  'view <album-id>',
-                  'show an album article',
-                  (view) =>
-                    view
-                      .positional('album-id', {
-                        describe: 'album ID',
-                        type: 'number',
-                      })
-                      .option('language', { type: 'string', describe: 'article language tag' })
-                      .option('content-only', {
-                        default: false,
-                        describe: 'output only stored Markdown content',
-                        type: 'boolean',
-                      })
-                      .option('json', {
-                        default: false,
-                        describe: 'output machine-readable JSON',
-                        type: 'boolean',
-                      })
-                      .check((args) => {
-                        if (args.contentOnly && args.json) {
-                          throw new Error('--content-only and --json cannot be used together')
-                        }
-                        return true
-                      }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runArticleView } = await import('./articles.ts')
-                    await runCommand(() =>
-                      runArticleView({
-                        albumId: args.albumId!,
-                        ...(args.language ? { language: args.language } : {}),
-                        contentOnly: args.contentOnly,
-                        json: args.json,
-                      }),
-                    )
-                  },
-                )
-                .command(
-                  'edit <album-id>',
-                  'create or edit an album article',
-                  (edit) =>
-                    edit
-                      .positional('album-id', {
-                        describe: 'album ID',
-                        type: 'number',
-                      })
-                      .option('language', { type: 'string', describe: 'article language tag' })
-                      .option('title', {
-                        describe: 'article title',
-                        type: 'string',
-                      })
-                      .option('content-file', {
-                        coerce: expandHomePath,
-                        describe: 'Markdown file, or - to read stdin',
-                        type: 'string',
-                      })
-                      .option('json', {
-                        default: false,
-                        describe: 'output machine-readable JSON',
-                        type: 'boolean',
-                      })
-                      .check((args) => {
-                        if (args.title === undefined && args.contentFile === undefined) {
-                          throw new Error(
-                            'rawback album article edit requires --title or --content-file',
-                          )
-                        }
-                        return true
-                      }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runArticleEdit } = await import('./articles.ts')
-                    await runCommand(() =>
-                      runArticleEdit({
-                        albumId: args.albumId!,
-                        ...(args.language ? { language: args.language } : {}),
-                        json: args.json,
-                        ...(args.title !== undefined ? { title: args.title } : {}),
-                        ...(args.contentFile !== undefined
-                          ? { contentFile: args.contentFile }
-                          : {}),
-                      }),
-                    )
-                  },
-                )
-                .command(
-                  'publish <album-id>',
-                  'publish an album article',
-                  (publish) =>
-                    publish
-                      .positional('album-id', {
-                        describe: 'album ID',
-                        type: 'number',
-                      })
-                      .option('json', {
-                        default: false,
-                        describe: 'output machine-readable JSON',
-                        type: 'boolean',
-                      }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runArticlePublish } = await import('./articles.ts')
-                    await runCommand(() =>
-                      runArticlePublish({ albumId: args.albumId!, json: args.json }),
-                    )
-                  },
-                )
-                .command(
-                  'unpublish <album-id>',
-                  'return an album article to draft',
-                  (unpublish) =>
-                    unpublish
-                      .positional('album-id', {
-                        describe: 'album ID',
-                        type: 'number',
-                      })
-                      .option('json', {
-                        default: false,
-                        describe: 'output machine-readable JSON',
-                        type: 'boolean',
-                      }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runArticleUnpublish } = await import('./articles.ts')
-                    await runCommand(() =>
-                      runArticleUnpublish({ albumId: args.albumId!, json: args.json }),
-                    )
-                  },
-                )
-                .command(
-                  'delete <album-id>',
-                  'delete an album article',
-                  (remove) =>
-                    remove
-                      .positional('album-id', {
-                        describe: 'album ID',
-                        type: 'number',
-                      })
-                      .option('force', {
-                        default: false,
-                        describe: 'delete without confirmation',
-                        type: 'boolean',
-                      })
-                      .option('json', {
-                        default: false,
-                        describe: 'output machine-readable JSON',
-                        type: 'boolean',
-                      }),
-                  async (args) => {
-                    if (process.exitCode !== undefined && process.exitCode !== 0) return
-                    const { runArticleDelete } = await import('./articles.ts')
-                    await runCommand(
-                      () =>
-                        runArticleDelete({
-                          albumId: args.albumId!,
-                          force: args.force,
-                          json: args.json,
-                        }),
-                      'Article operation cancelled.',
-                    )
-                  },
-                )
-                .demandCommand(
-                  1,
-                  'Choose an album article command: list, view, edit, publish, unpublish, or delete',
-                )
-                .strict(),
-            () => {},
-          )
-          .demandCommand(
-            1,
-            'Choose an album command: list, view, create, edit, delete, refresh, image, tag, or article',
-          )
-          .strict(),
+      false,
+      (command) => journeyCommands(command, true),
       () => {},
     )
     .command(
@@ -2188,7 +2222,8 @@ export function createProgram(version: string, output = new CommandOutput()): Ar
                   type: 'string',
                 })
                 .option('type', {
-                  choices: ['photo', 'album', 'dream'] as const,
+                  choices: SHARE_TYPE_CHOICES,
+                  coerce: shareTypeChoice,
                   describe: 'filter by shared resource type',
                   type: 'string',
                 })
@@ -2242,13 +2277,15 @@ export function createProgram(version: string, output = new CommandOutput()): Ar
             async (args) => {
               if (process.exitCode !== undefined && process.exitCode !== 0) return
               const { runShareList } = await import('./shares.ts')
+              // yargs has already checked the value against the choices.
+              const type = SHARE_TYPE_CHOICES.find((choice) => choice === args.type)
               await runCommand(() =>
                 runShareList({
                   scope: args.scope,
                   page: args.page,
                   pageSize: args.pageSize,
                   json: args.json,
-                  ...(args.type !== undefined ? { type: args.type } : {}),
+                  ...(type !== undefined ? { type } : {}),
                   ...(args.kind !== undefined ? { kind: args.kind } : {}),
                   ...(args.status !== undefined ? { status: args.status } : {}),
                   ...(args.enabled !== undefined ? { enabled: args.enabled } : {}),
@@ -2509,7 +2546,7 @@ export function createProgram(version: string, output = new CommandOutput()): Ar
             (google) =>
               google
                 .usage(
-                  '$0 export google [selection] [options]\n\nExports photos to your Google Photos library, by default into an album named "Rawback". Choose at most one selection, --all (the default), --from/--to, --album, or --image/--images-file. Connects your Google account first if needed.',
+                  '$0 export google [selection] [options]\n\nExports photos to your Google Photos library, by default into an album named "Rawback". Choose at most one selection, --all (the default), --from/--to, --journey, or --image/--images-file. Connects your Google account first if needed.',
                 )
                 .option('all', {
                   default: false,
@@ -2526,9 +2563,14 @@ export function createProgram(version: string, output = new CommandOutput()): Ar
                     'photos captured on or before this date: YYYY-MM-DD (a UTC day) or RFC3339',
                   type: 'string',
                 })
+                .option('journey', {
+                  array: true,
+                  describe: 'photos in this journey ID (repeat or comma-separate, up to 100)',
+                  type: 'string',
+                })
                 .option('album', {
                   array: true,
-                  describe: 'photos in this album ID (repeat or comma-separate, up to 100)',
+                  hidden: true,
                   type: 'string',
                 })
                 .option('image', {
@@ -2543,7 +2585,7 @@ export function createProgram(version: string, output = new CommandOutput()): Ar
                 })
                 .option('include-secret', {
                   default: false,
-                  describe: 'also export photos a secret album hides from the library',
+                  describe: 'also export photos a secret journey hides from the library',
                   type: 'boolean',
                 })
                 .option('include-archived', {
@@ -2594,14 +2636,15 @@ export function createProgram(version: string, output = new CommandOutput()): Ar
             async (args) => {
               if (process.exitCode !== undefined && process.exitCode !== 0) return
               const { runGoogleExport } = await import('./google-photos.ts')
-              const { albums, libraryOnly } = albumSelection(
+              const { journeys, libraryOnly } = exportJourneySelection(
+                args.journey,
                 args.album as ReadonlyArray<string | boolean> | undefined,
               )
               await runCommand(
                 () =>
                   runGoogleExport({
                     all: args.all,
-                    albums,
+                    journeys,
                     dryRun: args.dryRun,
                     file: args.file,
                     includeArchived: args.includeArchived,
@@ -3862,10 +3905,16 @@ export function createProgram(version: string, output = new CommandOutput()): Ar
                   describe: 'field to clear, for clear',
                   type: 'string',
                 })
-                .option('copyright', { describe: 'with set: the copyright notice', type: 'string' })
+                .option('copyright', {
+                  describe: 'with set: the copyright notice',
+                  type: 'string',
+                })
                 .option('author', { describe: 'with set: the author', type: 'string' })
                 .option('owner-name', { describe: "with set: the owner's name", type: 'string' })
-                .option('nickname', { describe: "with set: the camera's nickname", type: 'string' })
+                .option('nickname', {
+                  describe: "with set: the camera's nickname",
+                  type: 'string',
+                })
                 .option('force', {
                   default: false,
                   describe: 'change without confirmation',

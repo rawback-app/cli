@@ -55,7 +55,7 @@ the request in the server's logs; quote it when reporting a problem.
 | The API failed (HTTP 5xx)                            | Usually temporary; try again, and report the trace ID if it keeps failing |
 | The account must confirm its email address first     | Open the confirmation link Rawback emailed you, then try again            |
 
-Errors the server explains itself (a missing album, a suspended account) keep
+Errors the server explains itself (a missing journey, a suspended account) keep
 the server's message.
 
 ## `rawback auth [status]`
@@ -620,7 +620,7 @@ rawback photos list --permission public   # everything you have published
 ```
 
 `--permission` matches each photo's own access setting. A private photo in a
-shared album is still `private` here, because album access is contextual.
+shared journey is still `private` here, because journey access is contextual.
 
 ## `rawback photos permission`
 
@@ -638,7 +638,7 @@ rawback photos permission private 12,13 --json
 | `protected` | Anyone signed in to Rawback                                                |
 | `public`    | Anyone, and the photo is listed in [Spots](#rawback-spots) when it has GPS |
 
-Albums and share links you created keep working for private photos: an album
+Journeys and share links you created keep working for private photos: a journey
 you shared still shows its photos to the people you shared it with, whatever
 each photo's own level.
 
@@ -961,49 +961,55 @@ The server rejects missing, shared, pending, or completed dreams. JSON output
 reports `retried`, `id`, and `status`; a declined retry reports `status: null`
 without making an API request.
 
-## `rawback album`
+## `rawback journey`
 
-Manages albums belonging to the authenticated account. Album and nested article
-commands use numeric album IDs; no user-domain argument is needed.
+Manages journeys belonging to the authenticated account. Journey and nested
+article commands use numeric journey IDs; no user-domain argument is needed.
 
-### `album list`
+A journey is what Rawback used to call an album. `rawback album …` still works
+as an alias of every command in this section, with the same options. It is left
+out of the help, and its `--json` output keeps the old key names (`albums`,
+`album`, `albumId`) where `rawback journey` prints `journeys`, `journey` and
+`journeyId`, so existing scripts keep working. Use `rawback journey` in new ones.
 
-Lists albums as a table or as an `albums` and `pageInfo` JSON object:
+### `journey list`
 
-```bash
-rawback album list [--search <name>] [--page <number>] [--page-size <number>] [--json]
-```
-
-| Option                 | Description                              | Default |
-| ---------------------- | ---------------------------------------- | ------- |
-| `--search <text>`      | Search non-secret albums by name         | —       |
-| `--page <number>`      | Positive result page                     | `1`     |
-| `--page-size <number>` | Results per page, from 1 through 100     | `20`    |
-| `--json`               | Print machine-readable album information | `false` |
-
-### `album view`
-
-Shows album metadata and a page of its photos:
+Lists journeys as a table or as a `journeys` and `pageInfo` JSON object:
 
 ```bash
-rawback album view <album-id> [--page <number>] [--page-size <number>] [--json]
+rawback journey list [--search <name>] [--page <number>] [--page-size <number>] [--json]
 ```
 
-The default image page is `1` with `24` images. JSON output contains `album`,
+| Option                 | Description                                | Default |
+| ---------------------- | ------------------------------------------ | ------- |
+| `--search <text>`      | Search non-secret journeys by name         | —       |
+| `--page <number>`      | Positive result page                       | `1`     |
+| `--page-size <number>` | Results per page, from 1 through 100       | `20`    |
+| `--json`               | Print machine-readable journey information | `false` |
+
+### `journey view`
+
+Shows journey metadata and a page of its photos:
+
+```bash
+rawback journey view <journey-id> [--page <number>] [--page-size <number>] [--json]
+```
+
+The default image page is `1` with `24` images. JSON output contains `journey`,
 `images`, and `pageInfo` fields.
 
-### `album create`
+### `journey create`
 
-Creates a non-secret album. The name is required and visibility defaults to
+Creates a non-secret journey. The name is required and visibility defaults to
 `private`:
 
 ```bash
-rawback album create --name <name> [options]
+rawback journey create --name <name> [options]
 ```
 
 | Option                  | Description                                        | Default   |
 | ----------------------- | -------------------------------------------------- | --------- |
-| `--name <name>`         | Required album name, up to 100 characters          | —         |
+| `--name <name>`         | Required journey name, up to 100 characters        | —         |
 | `--description <text>`  | Description, up to 500 characters                  | —         |
 | `--permission <value>`  | `private`, `protected`, or `public`                | `private` |
 | `--tag-id <id>`         | Smart-filter tag ID; repeat or comma-separate      | —         |
@@ -1012,12 +1018,16 @@ rawback album create --name <name> [options]
 | `--timezone <timezone>` | IANA timezone used to interpret smart-filter dates | —         |
 | `--camera-id <id>`      | Smart-filter camera ID                             | —         |
 | `--lens-id <id>`        | Smart-filter lens ID                               | —         |
-| `--json`                | Print the created album as machine-readable JSON   | `false`   |
+| `--json`                | Print the created journey as machine-readable JSON | `false`   |
+
+A journey whose only smart filter is a date range also collects your videos
+recorded inside it. Tag, camera and lens filters match photos only, so a
+journey with one of those collects no videos by rule.
 
 For example:
 
 ```bash
-rawback album create \
+rawback journey create \
   --name "Iceland" \
   --tag-id 3,8 \
   --date-from 2026-01-01 \
@@ -1025,127 +1035,127 @@ rawback album create \
   --timezone Atlantic/Reykjavik
 ```
 
-### `album edit`
+### `journey edit`
 
-Updates album metadata, cover image, or smart filters. At least one change option
+Updates journey metadata, cover image, or smart filters. At least one change option
 is required:
 
 ```bash
-rawback album edit <album-id> [options]
+rawback journey edit <journey-id> [options]
 ```
 
-`album edit` accepts the create metadata options without applying create
+`journey edit` accepts the create metadata options without applying create
 defaults, plus these options:
 
-| Option                  | Description                           |
-| ----------------------- | ------------------------------------- |
-| `--cover-image-id <id>` | Set an owned photo as the album cover |
-| `--clear-tags`          | Remove all smart-filter tags          |
-| `--clear-date-from`     | Clear the smart-filter start date     |
-| `--clear-date-to`       | Clear the smart-filter end date       |
-| `--clear-timezone`      | Clear the smart-filter timezone       |
-| `--clear-camera`        | Clear the smart-filter camera         |
-| `--clear-lens`          | Clear the smart-filter lens           |
+| Option                  | Description                             |
+| ----------------------- | --------------------------------------- |
+| `--cover-image-id <id>` | Set an owned photo as the journey cover |
+| `--clear-tags`          | Remove all smart-filter tags            |
+| `--clear-date-from`     | Clear the smart-filter start date       |
+| `--clear-date-to`       | Clear the smart-filter end date         |
+| `--clear-timezone`      | Clear the smart-filter timezone         |
+| `--clear-camera`        | Clear the smart-filter camera           |
+| `--clear-lens`          | Clear the smart-filter lens             |
 
 A set option and its matching clear option cannot be combined. Supplying one or
 more `--tag-id` values replaces the complete smart-filter tag set; use the
-`album tag` commands for incremental changes. Pass `--description ""` to clear
-the description. Smart-filter changes can temporarily put the album into the
+`journey tag` commands for incremental changes. Pass `--description ""` to clear
+the description. Smart-filter changes can temporarily put the journey into the
 `collecting` state while its photo membership is recalculated.
 
-### `album delete`
+### `journey delete`
 
-Deletes an album after confirmation:
+Deletes a journey after confirmation:
 
 ```bash
-rawback album delete <album-id> [--force] [--json]
+rawback journey delete <journey-id> [--force] [--json]
 ```
 
 `--force` skips confirmation and is required in non-interactive use. JSON output
-reports `{ "deleted": <boolean>, "id": <album-id> }`.
+reports `{ "deleted": <boolean>, "id": <journey-id> }`.
 
-### `album refresh`
+### `journey refresh`
 
-Re-runs an album's smart filter and recollects its matching photos:
+Re-runs a journey's smart filter and recollects its matching photos:
 
 ```bash
-rawback album refresh <album-id> [--json]
+rawback journey refresh <journey-id> [--json]
 ```
 
 Recollection is not destructive, so no confirmation is required. The command
-returns as soon as the server accepts the request; the album reports the
+returns as soon as the server accepts the request; the journey reports the
 `collecting` status while its photo membership is recalculated. JSON output is
-the same album object printed by `album create` and `album edit`.
+the same journey object printed by `journey create` and `journey edit`.
 
-### `album image`
+### `journey image`
 
 Adds or removes one or more photos in one request:
 
 ```bash
-rawback album image add <album-id> <image-id> [image-id...] [--json]
-rawback album image remove <album-id> <image-id> [image-id...] [--force] [--json]
+rawback journey image add <journey-id> <image-id> [image-id...] [--json]
+rawback journey image remove <journey-id> <image-id> [image-id...] [--force] [--json]
 ```
 
 Image IDs may be separated by spaces or commas (`108 109,110`). IDs must be
 positive integers, duplicates are ignored, and one command accepts at most 500
-IDs. Adding a photo that is already in the album is not an error; the summary
+IDs. Adding a photo that is already in the journey is not an error; the summary
 reports how many were already there.
 
 Valid photos are applied even when other IDs in the same command cannot be:
-photos that are not in your library when adding, or not in the album when
+photos that are not in your library when adding, or not in the journey when
 removing. The command then prints its normal result, lists the failed IDs on
 stderr, and exits with status 1.
 
-`--json` prints the album object with two extra fields: `addedCount` (or
+`--json` prints the journey object with two extra fields: `addedCount` (or
 `removedCount`) for the photos whose membership changed, and `failedImageIds`
 for the IDs that were skipped.
 
-Removing a photo only changes album membership; it does not delete the photo.
+Removing a photo only changes journey membership; it does not delete the photo.
 Removal asks for one confirmation for the whole batch unless `--force` is
-supplied. A declined removal prints `{ "albumId", "imageIds", "removed": false }`
+supplied. A declined removal prints `{ "journeyId", "imageIds", "removed": false }`
 with `--json`.
 
-### `album tag`
+### `journey tag`
 
 Incrementally adds or removes one or more smart-filter tags in one request:
 
 ```bash
-rawback album tag add <album-id> <tag-id> [tag-id...] [--json]
-rawback album tag remove <album-id> <tag-id> [tag-id...] [--json]
+rawback journey tag add <journey-id> <tag-id> [tag-id...] [--json]
+rawback journey tag remove <journey-id> <tag-id> [tag-id...] [--json]
 ```
 
 IDs must be positive integers and duplicates are ignored. Changing tags causes
-the album's matching photos to be recalculated.
+the journey's matching photos to be recalculated.
 
-### `album article list`
+### `journey article list`
 
-Lists the authenticated account's album articles, newest updates first:
+Lists the authenticated account's journey articles, newest updates first:
 
 ```bash
-rawback album article list [--page <number>] [--page-size <number>] [--json]
+rawback journey article list [--page <number>] [--page-size <number>] [--json]
 ```
 
 The defaults are page `1` and `12` articles per page. JSON output contains
-`articles` and `pageInfo`.
+`articles` and `pageInfo`; each article names its `journey`.
 
-### `album article view`
+### `journey article view`
 
-Views the single article associated with an album:
+Views the single article associated with a journey:
 
 ```bash
-rawback album article view <album-id> [--content-only | --json]
+rawback journey article view <journey-id> [--content-only | --json]
 ```
 
 Human output includes article metadata and stored Markdown. `--content-only`
 prints only the stored Markdown for round trips through a file or pipe and
 cannot be combined with `--json`.
 
-### `album article edit`
+### `journey article edit`
 
-Creates an article when the album has none, or updates the existing article:
+Creates an article when the journey has none, or updates the existing article:
 
 ```bash
-rawback album article edit <album-id> \
+rawback journey article edit <journey-id> \
   [--title <title>] \
   [--content-file <path|->] \
   [--json]
@@ -1155,7 +1165,7 @@ At least one of `--title` and `--content-file` is required. Use `-` as the path
 to read UTF-8 Markdown from stdin. A title-only edit preserves the current
 content and image associations. An empty content file clears both.
 
-Album photos can be embedded with canonical image tokens:
+Journey photos can be embedded with canonical image tokens:
 
 ```markdown
 ![Optional alt text](rawback://image/108)
@@ -1163,36 +1173,36 @@ Album photos can be embedded with canonical image tokens:
 
 When content is supplied, the CLI extracts valid token IDs in document order,
 removes duplicates, and sends them as the article's image associations. The
-photo must belong to the album; the service ignores IDs that do not. New
+photo must belong to the journey; the service ignores IDs that do not. New
 articles start as drafts, while editing an existing article preserves its
 status.
 
 One useful round-trip workflow is:
 
 ```bash
-rawback album article view 42 --content-only > story.md
-rawback album article edit 42 --title "Iceland in winter" --content-file story.md
+rawback journey article view 42 --content-only > story.md
+rawback journey article edit 42 --title "Iceland in winter" --content-file story.md
 ```
 
 ### Article status and deletion
 
-Publish, return to draft, or delete the article belonging to an album:
+Publish, return to draft, or delete the article belonging to a journey:
 
 ```bash
-rawback album article publish <album-id> [--json]
-rawback album article unpublish <album-id> [--json]
-rawback album article delete <album-id> [--force] [--json]
+rawback journey article publish <journey-id> [--json]
+rawback journey article unpublish <journey-id> [--json]
+rawback journey article delete <journey-id> [--force] [--json]
 ```
 
 The CLI resolves the backend article ID internally. These commands report an
-actionable error when the album has no article. Deletion asks for confirmation
-unless `--force` is supplied; JSON deletion output includes `albumId`,
+actionable error when the journey has no article. Deletion asks for confirmation
+unless `--force` is supplied; JSON deletion output includes `journeyId`,
 `articleId`, and `deleted`.
 
 ## `rawback shares`
 
-Browses direct shares in both directions and manages existing photo or album
-link shares. Direct shares grant another Rawback user access to a photo, album,
+Browses direct shares in both directions and manages existing photo or journey
+link shares. Direct shares grant another Rawback user access to a photo, journey,
 or dream. Link shares have a public/restricted URL and numeric share ID.
 
 ### `shares list`
@@ -1209,7 +1219,7 @@ rawback shares list --status archived
 | Option                 | Description                                                 | Default  |
 | ---------------------- | ----------------------------------------------------------- | -------- |
 | `--scope <value>`      | `by-me` or `with-me`                                        | `by-me`  |
-| `--type <value>`       | `photo`, `album`, or `dream`                                | —        |
+| `--type <value>`       | `photo`, `journey`, or `dream`                              | —        |
 | `--kind <value>`       | Outgoing `link` or `direct` shares                          | —        |
 | `--status <value>`     | Outgoing `active` or `archived` shares                      | `active` |
 | `--enabled`            | Include only enabled link shares                            | —        |
@@ -1226,6 +1236,10 @@ Dates apply to when the share or direct grant was created. A date without a
 time covers the corresponding UTC day, and both boundaries are inclusive.
 Filters unsupported by the API are applied after loading matching pages so
 filtered totals and pagination remain accurate.
+
+`--type album` is accepted as the old name of `--type journey`. In JSON output a
+journey's `resourceType` (and a link share's `shareType`) is the value the API
+reports, which is still `album`.
 
 Incoming shares are always direct, while archived, enabled, access, and expiry
 filters apply only to outgoing link shares. Dreams can be shared directly but
@@ -1356,16 +1370,18 @@ Choose at most one selection; without one, every photo is exported.
 | ------------------------------ | --------------------------------------------------------------------- |
 | `--all`                        | Every photo (the default)                                             |
 | `--from <date>`, `--to <date>` | Photos captured — or, without a capture time, uploaded — in the range |
-| `--album <id>`                 | Photos in these albums; repeat or comma-separate, up to 100           |
+| `--journey <id>`               | Photos in these journeys; repeat or comma-separate, up to 100         |
 | `--image <id>`                 | These photos; repeat or comma-separate                                |
 | `--images-file <path>`         | Photo IDs from a file, one per line (`-` reads standard input)        |
 
 Dates are `YYYY-MM-DD`, which covers that whole UTC day, or an RFC3339
 timestamp. Either bound may be omitted. `--image` and `--images-file` combine.
+`--album <id>` is accepted as the old name of `--journey <id>`. Under `--json`
+the `input` object still names the selection `scope: "albums"` and `albumIds`.
 
 | Option                  | Description                                                                                    | Default    |
 | ----------------------- | ---------------------------------------------------------------------------------------------- | ---------- |
-| `--include-secret`      | Also export photos a secret album hides from the library                                       | `false`    |
+| `--include-secret`      | Also export photos a secret journey hides from the library                                     | `false`    |
 | `--include-archived`    | Also export archived photos                                                                    | `false`    |
 | `--no-skip-exported`    | Send photos an earlier export already sent to this Google account                              | skips them |
 | `--album-title <title>` | Google Photos album to add the photos to, created on first use and reused after                | `Rawback`  |
@@ -1598,10 +1614,10 @@ should check the exit status before consuming output.
 
 ## Article languages
 
-`rawback album article versions 42 --json` lists available languages and revisions.
+`rawback journey article versions 42 --json` lists available languages and revisions.
 Use `view 42 --language fr` or `edit 42 --language fr --content-file story.md`.
 `translate 42 --from en --to fr` saves a translation for **10 credits**, immediately
 sharing the article's publication settings. Existing targets require `--overwrite`.
 Use `default 42 --language fr`, `label 42 --from und --to en`, or
-`delete-version 42 --language fr` under `rawback album article` to manage versions.
+`delete-version 42 --language fr` under `rawback journey article` to manage versions.
 The default version cannot be deleted. All commands support `--json`.

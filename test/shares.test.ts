@@ -129,6 +129,13 @@ describe('share commands', () => {
       after: 1_704_067_200,
       before: 1_706_745_599.999,
     })
+    // `album` is the old name of a journey; both select the same resources,
+    // under the value the pinned SDK's enum still spells `album`.
+    for (const type of ['journey', 'album'] as const) {
+      expect(validateShareListOptions({ type, page: 1, pageSize: 20 })).toMatchObject({
+        resourceType: 'album',
+      })
+    }
     expect(() =>
       validateShareListOptions({
         scope: 'with-me',
@@ -271,7 +278,7 @@ describe('share commands', () => {
 
   test('filters archived link shares locally', async () => {
     const output: string[] = []
-    const archivedAlbumShare = {
+    const archivedJourneyShare = {
       ...share,
       id: 8,
       code: 'album123',
@@ -295,7 +302,7 @@ describe('share commands', () => {
         return Response.json({
           data: {
             shares: {
-              edges: [archivedAlbumShare, { ...share, status: 'archived' }],
+              edges: [archivedJourneyShare, { ...share, status: 'archived' }],
               pageInfo: pagination(1, 100, 2),
             },
           },
@@ -307,7 +314,7 @@ describe('share commands', () => {
     await runShareList(
       {
         status: 'archived',
-        type: 'album',
+        type: 'journey',
         enabled: false,
         access: 'public',
         expiry: 'never',

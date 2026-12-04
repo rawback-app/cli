@@ -65,7 +65,7 @@ describe('rawback CLI', () => {
     expect(result.stdout).toContain('auth [subcommand]')
     expect(result.stdout).toContain('credentials <subcommand> [id]')
     expect(result.stdout).toContain('photos')
-    expect(result.stdout).toContain('album')
+    expect(result.stdout).toContain('journey')
     expect(result.stdout).toContain('shares')
     expect(result.stdout).toContain('uploads')
     expect(result.stdout).toContain('usage')
