@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.18](https://github.com/rawback-app/cli/compare/v1.0.17...v1.0.18) (2026-12-05)
+
+
+### Features
+
+* **journey:** rename album commands to journey, keep album as a hidden alias ([#101](https://github.com/rawback-app/cli/issues/101)) ([cd76d1f](https://github.com/rawback-app/cli/commit/cd76d1f471a2d16586154b6853f308ef44159ffe))
+
+
+### Miscellaneous
+
+* install shelltime agy and cursor hooks ([#98](https://github.com/rawback-app/cli/issues/98)) ([ecc2112](https://github.com/rawback-app/cli/commit/ecc2112408dbf68b0ac806d87ac0de4aa530c5d0))
+
 ## [1.0.17](https://github.com/rawback-app/cli/compare/v1.0.16...v1.0.17) (2026-11-26)
 
 
