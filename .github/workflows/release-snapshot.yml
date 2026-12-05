@@ -57,6 +57,19 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # The macOS ffmpeg archives sit at pinned URLs on one personal host that
+      # answers 429 to a runner asking too often, so they are kept between
+      # runs. scripts/stage-ffmpeg.ts checks each kept copy against its pinned
+      # SHA-256 and fetches whatever is missing.
+      - name: Restore macOS ffmpeg archives
+        id: ffmpeg-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .release-artifacts/cache/ffmpeg
+          # Never an exact match: a saved key ends in a hash of the archives.
+          key: ffmpeg-macos-
+          restore-keys: ffmpeg-macos-
+
       - name: Build release snapshot
         uses: goreleaser/goreleaser-action@v7
         with:
@@ -65,6 +78,19 @@ jobs:
           # Abort inside the job cap so GoReleaser reports which hook stalled
           # instead of the runner killing it without a diagnosis.
           args: release --snapshot --clean --timeout 15m
+        env:
+          RAWBACK_FFMPEG_CACHE_DIR: ${{ github.workspace }}/.release-artifacts/cache/ffmpeg
+
+      # Saved even when the build failed, and under a key made from the
+      # archives themselves: a run that got three of the four before the host
+      # refused it leaves those three for the next run, and a run that changed
+      # nothing saves nothing.
+      - name: Save macOS ffmpeg archives
+        if: ${{ always() && hashFiles('.release-artifacts/cache/ffmpeg/*') != '' && format('ffmpeg-macos-{0}', hashFiles('.release-artifacts/cache/ffmpeg/*')) != steps.ffmpeg-cache.outputs.cache-matched-key }}
+        uses: actions/cache/save@v6
+        with:
+          path: .release-artifacts/cache/ffmpeg
+          key: ffmpeg-macos-${{ hashFiles('.release-artifacts/cache/ffmpeg/*') }}
 
       - name: Verify release artifacts
         run: |
