@@ -446,13 +446,13 @@ describe('staging pinned archives', () => {
     await expect(stageFfmpeg(dependencies)).rejects.toThrow(
       'Failed to stage ffmpeg for 2 of 2 targets',
     )
-    // Two waits of two minutes are the host's whole budget, whichever archive spends it.
-    expect(remote.requests).toEqual([
-      `${MAC}/ffmpeg-x64.zip`,
-      `${MAC}/ffmpeg-x64.zip`,
-      `${MAC}/ffmpeg-x64.zip`,
-      `${MAC}/ffmpeg-arm64.zip`,
-    ])
+    // Two waits of two minutes are the host's whole budget. Whichever target
+    // reaches the host first spends it over three requests, and the other is
+    // turned away after its first.
+    const asked = (name: string) =>
+      remote.requests.filter((request) => request === `${MAC}/${name}`).length
+    expect(remote.requests).toHaveLength(4)
+    expect([asked('ffmpeg-x64.zip'), asked('ffmpeg-arm64.zip')].sort()).toEqual([1, 3])
     expect(sleeps.filter((milliseconds) => milliseconds > 2_000)).toEqual([120_000, 120_000])
     expect(warnings.slice(-2)).toEqual([
       `Failed to download ${MAC}/ffmpeg-x64.zip: HTTP 429, and mac.example has already been waited on for 240s`,
