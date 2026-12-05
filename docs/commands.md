@@ -1238,7 +1238,8 @@ Filters unsupported by the API are applied after loading matching pages so
 filtered totals and pagination remain accurate.
 
 `--type album` is accepted as the old name of `--type journey`. In JSON output a
-journey's `resourceType` (and a link share's `shareType`) is the value the API
+journey's `resourceType` is that old name whichever of the two the API answers,
+so scripts keep reading one value. A link share's `shareType` is the value the API
 reports, which is still `album`.
 
 Incoming shares are always direct, while archived, enabled, access, and expiry
@@ -1378,6 +1379,8 @@ Dates are `YYYY-MM-DD`, which covers that whole UTC day, or an RFC3339
 timestamp. Either bound may be omitted. `--image` and `--images-file` combine.
 `--album <id>` is accepted as the old name of `--journey <id>`. Under `--json`
 the `input` object still names the selection `scope: "albums"` and `albumIds`.
+An error about the journey IDs names the flag they were typed under, and
+`--journey` when both were used.
 
 | Option                  | Description                                                                                    | Default    |
 | ----------------------- | ---------------------------------------------------------------------------------------------- | ---------- |

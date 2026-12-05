@@ -331,6 +331,111 @@ describe('share commands', () => {
     })
   })
 
+  // The API answers `album` for a journey today and may answer `journey`.
+  // Either way a row passes `--type journey`, and its kind and identifier are
+  // the ones scripts already read.
+  for (const wireKind of ['album', 'journey'] as const) {
+    test(`reads a journey the API calls ${wireKind} as one kind`, async () => {
+      const handler = (body: Record<string, unknown>) => {
+        if (body.operationName === 'CliSharedWithMe') {
+          return Response.json({
+            data: {
+              sharedWithMe: {
+                edges: [
+                  {
+                    id: 4,
+                    resourceType: wireKind,
+                    resourceId: album.id,
+                    createdAt: 1_704_240_000,
+                    owner: { id: 31, name: 'Alex', avatar: null, slug: 'alex' },
+                    image: null,
+                    album,
+                    dream: null,
+                  },
+                ],
+                pageInfo: pagination(1, 100),
+              },
+            },
+          })
+        }
+        expect(body.operationName).toBe('CliSharedByMe')
+        return Response.json({
+          data: {
+            sharedByMe: {
+              edges: [
+                {
+                  id: `direct:${wireKind}:${album.id}`,
+                  kind: 'direct',
+                  resourceType: wireKind,
+                  createdAt: 1_704_240_000,
+                  recipientCount: 1,
+                  recipients: [{ id: 31, name: 'Alex', avatar: null, slug: 'alex' }],
+                  image: null,
+                  album,
+                  dream: null,
+                  link: null,
+                },
+                {
+                  id: 'direct:image:11',
+                  kind: 'direct',
+                  resourceType: 'image',
+                  createdAt: 1_704_240_000,
+                  recipientCount: 0,
+                  recipients: [],
+                  image,
+                  album: null,
+                  dream: null,
+                  link: null,
+                },
+              ],
+              pageInfo: pagination(1, 100, 2),
+            },
+          },
+        })
+      }
+
+      // `--kind` and `--after` are filtered here, not by the API, so the type
+      // filter runs here too.
+      const outgoing: string[] = []
+      await runShareList(
+        { type: 'journey', kind: 'direct', page: 1, pageSize: 20, json: true },
+        await temporaryDependencies(handler, { stdout: (message) => outgoing.push(message) }),
+      )
+      const listed = JSON.parse(outgoing[0] ?? '') as { shares: unknown[] }
+      expect(listed.shares).toHaveLength(1)
+      expect(listed).toMatchObject({
+        shares: [{ resourceType: 'album', resourceId: 12, resource: { type: 'album' } }],
+        pageInfo: { totalCount: 1 },
+      })
+
+      const incoming: string[] = []
+      await runShareList(
+        {
+          scope: 'with-me',
+          type: 'journey',
+          after: '2024-01-02',
+          page: 1,
+          pageSize: 20,
+          json: true,
+        },
+        await temporaryDependencies(handler, { stdout: (message) => incoming.push(message) }),
+      )
+      expect(JSON.parse(incoming[0] ?? '')).toMatchObject({
+        shares: [{ grantId: 4, resourceType: 'album', resourceId: 12 }],
+        pageInfo: { totalCount: 1 },
+      })
+
+      // A direct share has no share or grant ID, so the table names it by kind.
+      const table: string[] = []
+      await runShareList(
+        { type: 'journey', kind: 'direct', page: 1, pageSize: 20 },
+        await temporaryDependencies(handler, { stdout: (message) => table.push(message) }),
+      )
+      expect(table.join('\n')).toContain('album:12')
+      expect(table.join('\n')).not.toContain('journey:12')
+    })
+  }
+
   test('gets details, recipients, and raw or copied links', async () => {
     const output: string[] = []
     const copied: string[] = []

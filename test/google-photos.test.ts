@@ -661,6 +661,25 @@ describe('resolveGoogleExport', () => {
     await expect(
       resolveGoogleExport({ journeys: Array.from({ length: 101 }, (_, index) => index + 1) }),
     ).rejects.toThrow('--journey accepts at most 100 journeys')
+
+    // `--album` is the old name of `--journey`: when the IDs came under it,
+    // every message about them names it.
+    const oldName = { journeyFlag: '--album' } as const
+    await expect(resolveGoogleExport({ ...oldName, all: true, journeys: ['3'] })).rejects.toThrow(
+      'Choose one selection, not --all and --album: --all, --from/--to, --journey, or --image/--images-file',
+    )
+    await expect(
+      resolveGoogleExport({ ...oldName, journeys: ['3'], images: ['2'] }),
+    ).rejects.toThrow('Choose one selection, not --album and --image/--images-file')
+    await expect(resolveGoogleExport({ ...oldName, journeys: ['x'] })).rejects.toThrow(
+      '--album must contain only positive integers',
+    )
+    await expect(
+      resolveGoogleExport({
+        ...oldName,
+        journeys: Array.from({ length: 101 }, (_, index) => index + 1),
+      }),
+    ).rejects.toThrow('--album accepts at most 100 journeys')
     await expect(resolveGoogleExport({ libraryOnly: true, albumTitle: 'X' })).rejects.toThrow(
       '--album-title and --no-album cannot be combined',
     )

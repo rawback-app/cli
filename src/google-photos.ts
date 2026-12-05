@@ -588,6 +588,11 @@ export async function runGoogleImport(
 
 export interface GoogleExportOptions {
   all?: boolean
+  /**
+   * The flag the journey IDs were typed under, which is the one a message
+   * about them names. Its old name is still accepted; `--journey` when unset.
+   */
+  journeyFlag?: '--journey' | '--album'
   /** Journey IDs whose photos to export. */
   journeys?: ReadonlyArray<string | number>
   /** Google Photos album to add the photos to; defaults to "Rawback". */
@@ -660,14 +665,15 @@ export async function resolveGoogleExport(
   if (!(GOOGLE_EXPORT_FILES as readonly string[]).includes(file)) {
     throw new Error(`--file must be one of: ${GOOGLE_EXPORT_FILES.join(', ')}`)
   }
-  const journeyIds = parsePositiveIds(options.journeys, '--journey')
+  const journeyFlag = options.journeyFlag ?? '--journey'
+  const journeyIds = parsePositiveIds(options.journeys, journeyFlag)
   const flagImageIds = parsePositiveIds(options.images, '--image')
   const dated = options.from !== undefined || options.to !== undefined
   const byImage = flagImageIds.length > 0 || options.imagesFile !== undefined
   const chosen = [
     options.all ? '--all' : undefined,
     dated ? '--from/--to' : undefined,
-    journeyIds.length > 0 ? '--journey' : undefined,
+    journeyIds.length > 0 ? journeyFlag : undefined,
     byImage ? '--image/--images-file' : undefined,
   ].filter((flag): flag is string => flag !== undefined)
   if (chosen.length > 1) {
@@ -676,7 +682,7 @@ export async function resolveGoogleExport(
     )
   }
   if (journeyIds.length > MAX_EXPORT_JOURNEYS) {
-    throw new Error(`--journey accepts at most ${String(MAX_EXPORT_JOURNEYS)} journeys`)
+    throw new Error(`${journeyFlag} accepts at most ${String(MAX_EXPORT_JOURNEYS)} journeys`)
   }
   if (options.libraryOnly && options.albumTitle !== undefined) {
     throw new Error('--album-title and --no-album cannot be combined')

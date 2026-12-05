@@ -168,21 +168,30 @@ function shareTypeChoice(value: string): string {
  * old name of `--journey`. As `--no-album` it is about the Google Photos album
  * (add to the library only), and reaches yargs as a `false` among those IDs,
  * because it negates the option of that name. Split the two back out.
+ *
+ * `journeyFlag` is the flag a message about the IDs should name: the old one
+ * when every ID came under it, so nobody is told about a flag they never typed.
  */
 function exportJourneySelection(
   journey: ReadonlyArray<string | number> | undefined,
   album: ReadonlyArray<string | number | boolean> | undefined,
 ): {
+  journeyFlag: '--journey' | '--album'
   journeys: string[]
   libraryOnly: boolean
 } {
   const journeys = (journey ?? []).map(String)
   let libraryOnly = false
+  let oldNameIds = 0
   for (const value of album ?? []) {
     if (value === false) libraryOnly = true
-    else if (value !== true) journeys.push(String(value))
+    else if (value !== true) {
+      journeys.push(String(value))
+      oldNameIds += 1
+    }
   }
-  return { journeys, libraryOnly }
+  const journeyFlag = journey === undefined && oldNameIds > 0 ? '--album' : '--journey'
+  return { journeyFlag, journeys, libraryOnly }
 }
 
 function journeyMetadataOptions<T>(command: Argv<T>) {
@@ -2636,7 +2645,7 @@ export function createProgram(version: string, output = new CommandOutput()): Ar
             async (args) => {
               if (process.exitCode !== undefined && process.exitCode !== 0) return
               const { runGoogleExport } = await import('./google-photos.ts')
-              const { journeys, libraryOnly } = exportJourneySelection(
+              const { journeyFlag, journeys, libraryOnly } = exportJourneySelection(
                 args.journey,
                 args.album as ReadonlyArray<string | boolean> | undefined,
               )
@@ -2644,6 +2653,7 @@ export function createProgram(version: string, output = new CommandOutput()): Ar
                 () =>
                   runGoogleExport({
                     all: args.all,
+                    journeyFlag,
                     journeys,
                     dryRun: args.dryRun,
                     file: args.file,

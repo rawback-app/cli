@@ -122,6 +122,11 @@ export interface ShareListItem {
   recipients: SerializedShareUser[]
   resource: ShareResourceSummary
   resourceId: number
+  /**
+   * The resource's kind, taken from `resource.type` so a journey is spelled one
+   * way whichever word the API answered. The filters, the identifier and
+   * `--json` all read it, and it stays the value scripts already see.
+   */
   resourceType: ShareResourceType
   shareId: number | null
   title: string
@@ -510,7 +515,7 @@ function outgoingItem(edge: OutgoingEdge): ShareListItem {
       kind: edge.kind,
       shareId: link.id,
       grantId: null,
-      resourceType: edge.resourceType,
+      resourceType: resource.type,
       resourceId: resource.id,
       resource,
       title: link.title || resource.title,
@@ -527,7 +532,7 @@ function outgoingItem(edge: OutgoingEdge): ShareListItem {
     kind: edge.kind,
     shareId: null,
     grantId: null,
-    resourceType: edge.resourceType,
+    resourceType: resource.type,
     resourceId: resource.id,
     resource,
     title: resource.title,
@@ -546,7 +551,7 @@ function incomingItem(edge: IncomingEdge): ShareListItem {
     kind: OutgoingShareKind.Direct,
     shareId: null,
     grantId: edge.id,
-    resourceType: edge.resourceType,
+    resourceType: resource.type,
     resourceId: edge.resourceId,
     resource,
     title: resource.title,

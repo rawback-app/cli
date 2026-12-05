@@ -34,6 +34,10 @@ allowed_lines=(
   "^src/cli\.ts:[0-9]+: \* with \`legacyJson\`, which keeps the album-named"
   "^src/cli\.ts:[0-9]+: +\.option\('album', \{$"
   "^src/cli\.ts:[0-9]+: +args\.album as ReadonlyArray<"
+  "^src/cli\.ts:[0-9]+: +journeyFlag: '--journey' \| '--album'$"
+  "^src/cli\.ts:[0-9]+: +const journeyFlag = journey === undefined && oldNameIds > 0 \? '--album' : '--journey'$"
+  # src/google-photos.ts: the old name of --journey, when a message names the flag that was typed
+  "^src/google-photos\.ts:[0-9]+: +journeyFlag\?: '--journey' \| '--album'$"
   # src/shares.ts: the old value of --type
   "^src/shares\.ts:[0-9]+:/\*\* \`album\` is what a journey used to be called"
   "^src/shares\.ts:[0-9]+:export type ShareTypeFilter = 'photo' \| 'journey' \| 'album' \| 'dream'$"

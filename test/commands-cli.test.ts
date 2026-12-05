@@ -705,13 +705,20 @@ describe('Google Photos commands', () => {
     () => {
       const cases: Array<[string[], string]> = [
         [['--all', '--journey', '3'], 'Choose one selection, not --all and --journey'],
-        // --album is the old name of --journey and still selects journeys.
-        [['--all', '--album', '3'], 'Choose one selection, not --all and --journey'],
+        // --album is the old name of --journey and still selects journeys. A
+        // message names the flag that was typed: the old one only when every
+        // ID came under it.
+        [['--all', '--album', '3'], 'Choose one selection, not --all and --album:'],
+        [['--album', '3', '--image', '2'], 'not --album and --image/--images-file'],
+        [
+          ['--all', '--journey', '3', '--album', '4'],
+          'Choose one selection, not --all and --journey:',
+        ],
         [['--from', '2024-01-01', '--image', '5'], 'not --from/--to and --image/--images-file'],
         [['--from', '2024-13-01'], '--from must be a valid YYYY-MM-DD date or RFC3339 timestamp'],
         [['--from', '2024-05-01', '--to', '2024-04-01'], '--from must not be later than --to'],
         [['--journey', 'abc'], '--journey must contain only positive integers'],
-        [['--album', 'abc'], '--journey must contain only positive integers'],
+        [['--album', 'abc'], '--album must contain only positive integers'],
         [
           ['--no-album', '--album-title', 'Trips'],
           '--album-title and --no-album cannot be combined',
