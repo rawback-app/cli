@@ -234,6 +234,35 @@ assets if any are missing:
 Never print these values or place them in repository files. Windows binaries are
 released without Authenticode signatures.
 
+### Bundled ffmpeg
+
+`scripts/stage-ffmpeg.ts` downloads the LGPL `ffmpeg` and `ffprobe` that each
+archive carries, as a GoReleaser before-hook. Its header comment explains why
+each source was chosen.
+
+- **Linux and Windows** come from the `latest` release of
+  [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). The script reads
+  that release's `checksums.sha256` for the asset names and checks every archive
+  against the digest listed there. `SERIES` pins the release series. BtbN keeps
+  only the two newest series, so when the pinned one is gone the script stages
+  the newest series still published, never `master`, and warns in the log and in
+  the workflow run's summary. Move `SERIES` when you see that warning.
+- **macOS** comes from four archives at fixed URLs on osxexperts.net, each with
+  its SHA-256 in the script. To move to another build, change the URL and its
+  digest together: every `fetched` log line prints the digest of what was
+  downloaded, and it should match the checksum the site publishes.
+
+A 404 fails at once. A 429, a server error or a stalled transfer is retried
+after 5, 15, 45 and 90 seconds, or after the host's `Retry-After` when that is
+longer, until the host has been waited on for four minutes in total. Archives
+on the same host are fetched one at a time.
+
+Set `RAWBACK_FFMPEG_CACHE_DIR` to keep the macOS archives between runs. A kept
+copy is used only while it matches its digest, and BtbN's archives are never
+kept because `latest` changes every day. The Release Snapshot workflow sets it
+and stores the directory with `actions/cache`; the release workflow does not,
+so a published release always downloads its archives.
+
 ### Video repair
 
 Video repair and preparation diagnostics need the SDK's preparation callbacks,
