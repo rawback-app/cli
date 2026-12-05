@@ -12,9 +12,10 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "lint": "oxlint src test",
+    "lint:names": "bash scripts/check-album-stragglers.sh",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
-    "check": "bun run typecheck && bun run test && bun run lint && bun run format:check && bun run build",
+    "check": "bun run typecheck && bun run test && bun run lint && bun run lint:names && bun run format:check && bun run build",
     "hooks:install": "lefthook install"
   },
   "dependencies": {

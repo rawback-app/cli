@@ -6,8 +6,6 @@ import {
 } from '@rawback/sdk'
 import { type FragmentType, useFragment } from '@rawback/sdk'
 import {
-  type CliAlbumArticleQuery,
-  CliAlbumArticleDocument,
   type CliArticleFieldsFragment,
   CliArticleFieldsFragmentDoc,
   type CliArticleImageFieldsFragment,
@@ -17,10 +15,8 @@ import {
   CliPublishArticleDocument,
   CliUnpublishArticleDocument,
   CliUpsertArticleDocument,
-  type UpsertArticleInput,
 } from '@rawback/sdk'
 
-import { validatePositiveId } from './albums.ts'
 import {
   createCommandClient,
   commandOutput,
@@ -28,6 +24,14 @@ import {
   validatePagination,
 } from './command.ts'
 import { articleListDocument, articleViewDocument } from './features/articles/view.ts'
+import {
+  articleJourney,
+  getJourneyArticle,
+  type JourneyArticle,
+  upsertArticleInput,
+} from './journey-api.ts'
+import { journeyJsonKey, type LegacyJsonOption } from './journey-names.ts'
+import { validatePositiveId } from './journeys.ts'
 
 export interface ArticlePrompts {
   confirm(message: string): Promise<boolean>
@@ -38,37 +42,35 @@ export interface ArticleCommandDependencies extends ReadCommandDependencies {
   readContent?: (path: string) => Promise<string>
 }
 
-export interface ArticleListOptions {
+export interface ArticleListOptions extends LegacyJsonOption {
   json?: boolean
   page: number
   pageSize: number
 }
 
-export interface ArticleViewOptions {
+export interface ArticleViewOptions extends LegacyJsonOption {
   language?: string
-  albumId: number
+  journeyId: number
   contentOnly?: boolean
   json?: boolean
 }
 
-export interface ArticleEditOptions {
+export interface ArticleEditOptions extends LegacyJsonOption {
   language?: string
-  albumId: number
+  journeyId: number
   contentFile?: string
   json?: boolean
   title?: string
 }
 
-export interface ArticleStatusOptions {
-  albumId: number
+export interface ArticleStatusOptions extends LegacyJsonOption {
+  journeyId: number
   json?: boolean
 }
 
 export interface ArticleDeleteOptions extends ArticleStatusOptions {
   force?: boolean
 }
-
-type AlbumArticle = NonNullable<CliAlbumArticleQuery['me']['album']>
 
 export function extractArticleImageIds(content: string): number[] {
   const ids: number[] = []
@@ -131,7 +133,11 @@ function serializeArticleImage(image: CliArticleImageFieldsFragment) {
   }
 }
 
-export function serializeArticle(article: CliArticleFieldsFragment) {
+export function serializeArticle(
+  article: CliArticleFieldsFragment,
+  options: LegacyJsonOption = {},
+) {
+  const journey = articleJourney(article)
   return {
     id: article.id,
     title: article.title,
@@ -140,10 +146,10 @@ export function serializeArticle(article: CliArticleFieldsFragment) {
     availableLanguages: article.availableLanguages,
     versions: article.versions,
     status: article.status,
-    album: {
-      id: article.album.id,
-      name: article.album.name,
-      slug: article.album.slug,
+    [journeyJsonKey(options, 'journey')]: {
+      id: journey.id,
+      name: journey.name,
+      slug: journey.slug,
     },
     images: article.images.map((image) =>
       serializeArticleImage(useFragment(CliArticleImageFieldsFragmentDoc, image)),
@@ -153,29 +159,22 @@ export function serializeArticle(article: CliArticleFieldsFragment) {
   }
 }
 
-async function queryAlbumArticle(
-  albumId: number,
+async function queryJourneyArticle(
+  journeyId: number,
   dependencies: ArticleCommandDependencies,
-): Promise<AlbumArticle> {
-  const client = await createCommandClient(dependencies)
-  const result = await client.graphql.query({
-    query: CliAlbumArticleDocument,
-    variables: { albumId },
-  })
-  if (result.error) throw result.error
-  if (!result.data) throw new Error('The article response did not include article data')
-  const album = result.data.me.album
-  if (!album) throw new Error(`Album ${albumId} not found`)
-  return album
+): Promise<JourneyArticle> {
+  const journey = await getJourneyArticle(await createCommandClient(dependencies), journeyId)
+  if (!journey) throw new Error(`Journey ${journeyId} not found`)
+  return journey
 }
 
-function requireArticle(album: AlbumArticle) {
-  if (!album.article) {
+function requireArticle(journey: JourneyArticle) {
+  if (!journey.article) {
     throw new Error(
-      `Album ${album.id} has no article; create one with rawback album article edit ${album.id} --content-file <path|->`,
+      `Journey ${journey.id} has no article; create one with rawback journey article edit ${journey.id} --content-file <path|->`,
     )
   }
-  return { ...articleFragment(album.article), versions: album.article.versions }
+  return { ...articleFragment(journey.article), versions: journey.article.versions }
 }
 
 async function defaultReadContent(path: string): Promise<string> {
@@ -199,13 +198,13 @@ async function confirm(
 
 function writeArticle(
   article: CliArticleFieldsFragment,
-  json: boolean | undefined,
+  options: LegacyJsonOption & { json?: boolean },
   dependencies: ArticleCommandDependencies,
   message: string,
 ): void {
   const ui = commandOutput(dependencies)
-  if (json) {
-    ui.json(serializeArticle(article))
+  if (options.json) {
+    ui.json(serializeArticle(article, options))
   } else {
     ui.success(message)
   }
@@ -233,7 +232,10 @@ export async function runArticleList(
   const articles = result.data.me.articles.edges.map(articleFragment)
   const pagination = pageInfo(result.data.me.articles.pageInfo)
   if (options.json) {
-    ui.json({ articles: articles.map(serializeArticle), pageInfo: pagination })
+    ui.json({
+      articles: articles.map((article) => serializeArticle(article, options)),
+      pageInfo: pagination,
+    })
     return
   }
   ui.document(articleListDocument(articles, pagination))
@@ -243,14 +245,14 @@ export async function runArticleView(
   options: ArticleViewOptions,
   dependencies: ArticleCommandDependencies = {},
 ): Promise<void> {
-  const albumId = validatePositiveId(options.albumId, 'Album ID')
+  const journeyId = validatePositiveId(options.journeyId, 'Journey ID')
   if (options.contentOnly && options.json) {
     throw new Error('--content-only and --json cannot be used together')
   }
   const ui = commandOutput(dependencies)
   let article = await ui.withActivity(
     'Loading article…',
-    async () => requireArticle(await queryAlbumArticle(albumId, dependencies)),
+    async () => requireArticle(await queryJourneyArticle(journeyId, dependencies)),
     !options.contentOnly && !options.json,
   )
   if (options.language) {
@@ -262,7 +264,7 @@ export async function runArticleView(
   if (options.contentOnly) {
     ui.raw(article.content)
   } else if (options.json) {
-    ui.json(serializeArticle(article))
+    ui.json(serializeArticle(article, options))
   } else {
     ui.document(articleViewDocument(article))
   }
@@ -272,22 +274,22 @@ export async function runArticleEdit(
   options: ArticleEditOptions,
   dependencies: ArticleCommandDependencies = {},
 ): Promise<void> {
-  const albumId = validatePositiveId(options.albumId, 'Album ID')
+  const journeyId = validatePositiveId(options.journeyId, 'Journey ID')
   if (options.title === undefined && options.contentFile === undefined) {
-    throw new Error('rawback album article edit requires --title or --content-file')
+    throw new Error('rawback journey article edit requires --title or --content-file')
   }
-  const input: UpsertArticleInput = {
-    albumId,
-    ...(options.language ? { language: validateArticleLanguage(options.language) } : {}),
-    ...(options.title !== undefined ? { title: options.title.trim() } : {}),
-  }
+  let body: { content?: string; imageIds?: number[] } = {}
   if (options.contentFile !== undefined) {
     const path = options.contentFile.trim()
     if (path.length === 0) throw new Error('--content-file must not be empty')
     const content = await (dependencies.readContent ?? defaultReadContent)(path)
-    input.content = content
-    input.imageIds = extractArticleImageIds(content)
+    body = { content, imageIds: extractArticleImageIds(content) }
   }
+  const input = upsertArticleInput(journeyId, {
+    ...(options.language ? { language: validateArticleLanguage(options.language) } : {}),
+    ...(options.title !== undefined ? { title: options.title.trim() } : {}),
+    ...body,
+  })
   const client = await createCommandClient(dependencies)
   const result = await client.graphql.mutate({
     mutation: CliUpsertArticleDocument,
@@ -298,7 +300,7 @@ export async function runArticleEdit(
   if (!value) throw new Error('The edit article response did not include the article')
   const savedArticle = articleFragment(value)
   const detail = options.language
-    ? requireArticle(await queryAlbumArticle(albumId, dependencies))
+    ? requireArticle(await queryJourneyArticle(journeyId, dependencies))
     : undefined
   const version = options.language
     ? detail?.versions.find((v) => v.language === validateArticleLanguage(options.language!))
@@ -306,11 +308,12 @@ export async function runArticleEdit(
   const article = version
     ? { ...savedArticle, title: version.title, content: version.content }
     : savedArticle
+  const journey = articleJourney(article)
   writeArticle(
     article,
-    options.json,
+    options,
     dependencies,
-    `Saved article ${article.id} for album ${article.album.id} (${article.album.name}).`,
+    `Saved article ${article.id} for journey ${journey.id} (${journey.name}).`,
   )
 }
 
@@ -319,8 +322,8 @@ async function runArticleStatus(
   options: ArticleStatusOptions,
   dependencies: ArticleCommandDependencies,
 ): Promise<void> {
-  const albumId = validatePositiveId(options.albumId, 'Album ID')
-  const current = requireArticle(await queryAlbumArticle(albumId, dependencies))
+  const journeyId = validatePositiveId(options.journeyId, 'Journey ID')
+  const current = requireArticle(await queryJourneyArticle(journeyId, dependencies))
   const client = await createCommandClient(dependencies)
   let value: FragmentType<typeof CliArticleFieldsFragmentDoc> | undefined
   if (status === 'publish') {
@@ -342,9 +345,9 @@ async function runArticleStatus(
   const article = articleFragment(value)
   writeArticle(
     article,
-    options.json,
+    options,
     dependencies,
-    `${status === 'publish' ? 'Published' : 'Unpublished'} article ${article.id} for album ${albumId}.`,
+    `${status === 'publish' ? 'Published' : 'Unpublished'} article ${article.id} for journey ${journeyId}.`,
   )
 }
 
@@ -366,17 +369,21 @@ export async function runArticleDelete(
   options: ArticleDeleteOptions,
   dependencies: ArticleCommandDependencies = {},
 ): Promise<void> {
-  const albumId = validatePositiveId(options.albumId, 'Album ID')
-  const article = requireArticle(await queryAlbumArticle(albumId, dependencies))
+  const journeyId = validatePositiveId(options.journeyId, 'Journey ID')
+  const article = requireArticle(await queryJourneyArticle(journeyId, dependencies))
   if (!options.force) {
     const confirmed = await confirm(
       dependencies,
-      `Delete article "${article.title || article.album.name}" (ID ${article.id}) from album ${albumId}?`,
+      `Delete article "${article.title || articleJourney(article).name}" (ID ${article.id}) from journey ${journeyId}?`,
     )
     if (!confirmed) {
       const ui = commandOutput(dependencies)
       if (options.json) {
-        ui.json({ albumId, articleId: article.id, deleted: false })
+        ui.json({
+          [journeyJsonKey(options, 'journeyId')]: journeyId,
+          articleId: article.id,
+          deleted: false,
+        })
       } else {
         ui.info('Deletion cancelled.')
       }
@@ -394,9 +401,13 @@ export async function runArticleDelete(
   }
   const ui = commandOutput(dependencies)
   if (options.json) {
-    ui.json({ albumId, articleId: article.id, deleted: true })
+    ui.json({
+      [journeyJsonKey(options, 'journeyId')]: journeyId,
+      articleId: article.id,
+      deleted: true,
+    })
   } else {
-    ui.success(`Deleted article ${article.id} from album ${albumId}.`)
+    ui.success(`Deleted article ${article.id} from journey ${journeyId}.`)
   }
 }
 
@@ -410,7 +421,7 @@ export function validateArticleLanguage(value: string): string {
   throw new Error('Use a known BCP-47 language tag, such as en or zh-Hant')
 }
 export interface ArticleLanguageOptions {
-  albumId: number
+  journeyId: number
   from?: string
   to?: string
   language?: string
@@ -422,7 +433,7 @@ export async function runArticleLanguage(
   options: ArticleLanguageOptions,
   dependencies: ArticleCommandDependencies = {},
 ) {
-  const albumId = validatePositiveId(options.albumId, 'Album ID')
+  const journeyId = validatePositiveId(options.journeyId, 'Journey ID')
   const source =
     options.from === 'und'
       ? 'und'
@@ -442,7 +453,7 @@ export async function runArticleLanguage(
     throw new Error('Labeling requires --from and --to')
   if ((action === 'default' || action === 'delete-version') && !language)
     throw new Error('--language is required')
-  const current = requireArticle(await queryAlbumArticle(albumId, dependencies))
+  const current = requireArticle(await queryJourneyArticle(journeyId, dependencies))
   const ui = commandOutput(dependencies)
   if (action === 'versions') {
     if (options.json) ui.json(current.versions)

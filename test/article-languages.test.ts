@@ -9,10 +9,10 @@ describe('article languages', () => {
   })
   test('rejects invalid translation before connecting', async () => {
     await expect(
-      runArticleLanguage('translate', { albumId: 1, from: 'en', to: 'en' }),
+      runArticleLanguage('translate', { journeyId: 1, from: 'en', to: 'en' }),
     ).rejects.toThrow('distinct')
     await expect(
-      runArticleLanguage('translate', { albumId: 1, from: 'und', to: 'fr' }),
+      runArticleLanguage('translate', { journeyId: 1, from: 'und', to: 'fr' }),
     ).rejects.toThrow('distinct')
   })
 })

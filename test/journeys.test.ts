@@ -3,23 +3,6 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { AlbumPermission } from '@rawback/sdk'
-
-import {
-  createAlbumInput,
-  type AlbumCommandDependencies,
-  runAlbumCreate,
-  runAlbumDelete,
-  runAlbumEdit,
-  runAlbumImageAdd,
-  runAlbumImageRemove,
-  runAlbumList,
-  runAlbumRefresh,
-  runAlbumTagAdd,
-  runAlbumTagRemove,
-  runAlbumView,
-  updateAlbumInput,
-} from '../src/albums.ts'
 import {
   type ArticleCommandDependencies,
   extractArticleImageIds,
@@ -31,16 +14,35 @@ import {
   runArticleView,
 } from '../src/articles.ts'
 import { writeCredentials } from '../src/credentials.ts'
+import { JourneyPermission } from '../src/journey-api.ts'
+import {
+  createJourneyInput,
+  type JourneyCommandDependencies,
+  runJourneyCreate,
+  runJourneyDelete,
+  runJourneyEdit,
+  runJourneyImageAdd,
+  runJourneyImageRemove,
+  runJourneyList,
+  runJourneyRefresh,
+  runJourneyTagAdd,
+  runJourneyTagRemove,
+  runJourneyView,
+  updateJourneyInput,
+} from '../src/journeys.ts'
 
+// The pinned SDK still calls a journey an album on the wire, so the operation
+// names, variables and response fields below are album-named. What the CLI
+// says, and its JSON keys, are journey-named.
 const temporaryDirectories: string[] = []
 
-type TestDependencies = AlbumCommandDependencies & ArticleCommandDependencies
+type TestDependencies = JourneyCommandDependencies & ArticleCommandDependencies
 
 async function temporaryDependencies(
   handler: (body: Record<string, unknown>) => Response | Promise<Response>,
   overrides: Partial<TestDependencies> = {},
 ): Promise<TestDependencies> {
-  const directory = await mkdtemp(join(tmpdir(), 'rawback-albums-'))
+  const directory = await mkdtemp(join(tmpdir(), 'rawback-journeys-'))
   temporaryDirectories.push(directory)
   const credentialsPath = join(directory, 'credentials.json')
   await writeCredentials({ token: 'access-token', refreshToken: 'refresh-token' }, credentialsPath)
@@ -134,10 +136,10 @@ afterEach(async () => {
   )
 })
 
-describe('album commands', () => {
+describe('journey commands', () => {
   test('builds validated create and edit inputs', () => {
     expect(
-      createAlbumInput({
+      createJourneyInput({
         name: '  Iceland  ',
         permission: 'public',
         tagId: ['3,4', '3'],
@@ -148,7 +150,7 @@ describe('album commands', () => {
       }),
     ).toEqual({
       name: 'Iceland',
-      permission: AlbumPermission.Public,
+      permission: JourneyPermission.Public,
       tagIds: [3, 4],
       dateFrom: '2024-01-01',
       dateTo: '2024-12-31',
@@ -157,7 +159,7 @@ describe('album commands', () => {
     })
 
     expect(
-      updateAlbumInput({
+      updateJourneyInput({
         id: 7,
         description: '',
         clearTags: true,
@@ -172,16 +174,16 @@ describe('album commands', () => {
       clearCameraId: true,
     })
 
-    expect(() => updateAlbumInput({ id: 7 })).toThrow('at least one change')
-    expect(() => updateAlbumInput({ id: 7, cameraId: 3, clearCamera: true })).toThrow(
+    expect(() => updateJourneyInput({ id: 7 })).toThrow('at least one change')
+    expect(() => updateJourneyInput({ id: 7, cameraId: 3, clearCamera: true })).toThrow(
       'cannot be used together',
     )
     expect(() =>
-      createAlbumInput({ name: 'x', dateFrom: '2025-01-02', dateTo: '2025-01-01' }),
+      createJourneyInput({ name: 'x', dateFrom: '2025-01-02', dateTo: '2025-01-01' }),
     ).toThrow('must not be later')
   })
 
-  test('lists and views albums with stable JSON', async () => {
+  test('lists and views journeys with stable JSON', async () => {
     const output: string[] = []
     const operations: string[] = []
     const dependencies = await temporaryDependencies(
@@ -209,30 +211,96 @@ describe('album commands', () => {
       { stdout: (message) => output.push(message) },
     )
 
-    await runAlbumList({ json: true, page: 1, pageSize: 20, search: ' ice ' }, dependencies)
-    await runAlbumView({ id: 7, json: true, page: 2, pageSize: 24 }, dependencies)
+    await runJourneyList({ json: true, page: 1, pageSize: 20, search: ' ice ' }, dependencies)
+    await runJourneyView({ id: 7, json: true, page: 2, pageSize: 24 }, dependencies)
 
     expect(operations).toEqual(['CliAlbums', 'CliAlbum'])
     expect(JSON.parse(output[0] ?? '')).toMatchObject({
-      albums: [{ id: 7, coverImage: null, tags: [{ id: 3 }] }],
+      journeys: [{ id: 7, coverImage: null, tags: [{ id: 3 }] }],
       pageInfo: { totalCount: 1 },
     })
     expect(JSON.parse(output[1] ?? '')).toMatchObject({
-      album: { id: 7, camera: { id: 4 } },
+      journey: { id: 7, camera: { id: 4 } },
       images: [{ id: 11, rate: 5 }],
       pageInfo: { page: 2 },
     })
   })
 
-  test('creates and edits albums with typed mutation payloads', async () => {
+  test('keeps the album-named JSON keys for the rawback album alias', async () => {
+    const output: string[] = []
+    let confirmed = true
+    const dependencies = await temporaryDependencies(
+      (body) => {
+        if (body.operationName === 'CliAlbums') {
+          return Response.json({ data: { me: { albums: { edges: [album], pageInfo } } } })
+        }
+        if (body.operationName === 'CliAlbumSummary') {
+          return Response.json({ data: { me: { album } } })
+        }
+        if (body.operationName === 'CliAlbumArticle') {
+          return Response.json({
+            data: { me: { album: { id: 7, name: 'Iceland', slug: 'iceland', article } } },
+          })
+        }
+        if (body.operationName === 'CliArticles') {
+          return Response.json({ data: { me: { articles: { edges: [article], pageInfo } } } })
+        }
+        return Response.json({
+          data: { me: { album: { ...album, images: { edges: [image], pageInfo } } } },
+        })
+      },
+      {
+        prompts: {
+          async confirm() {
+            return confirmed
+          },
+        },
+        stdout: (message) => output.push(message),
+      },
+    )
+    const json = { json: true, legacyJson: true }
+    const page = { page: 1, pageSize: 20 }
+
+    await runJourneyList({ ...json, ...page }, dependencies)
+    await runJourneyView({ ...json, ...page, id: 7 }, dependencies)
+    confirmed = false
+    await runJourneyImageRemove({ ...json, journeyId: 7, imageIds: [11] }, dependencies)
+    await runArticleList({ ...json, ...page }, dependencies)
+    await runArticleView({ ...json, journeyId: 7 }, dependencies)
+    await runArticleDelete({ ...json, journeyId: 7 }, dependencies)
+
+    const [list, view, removal, articles, articleView, articleDelete] = output.map(
+      (text) => JSON.parse(text) as Record<string, unknown>,
+    )
+    // Key order is part of what a script may depend on, so compare it too.
+    expect(Object.keys(list ?? {})).toEqual(['albums', 'pageInfo'])
+    expect(Object.keys(view ?? {})).toEqual(['album', 'images', 'pageInfo'])
+    expect(removal).toEqual({ albumId: 7, imageIds: [11], removed: false })
+    expect(Object.keys(removal ?? {})).toEqual(['albumId', 'imageIds', 'removed'])
+    expect(articles).toMatchObject({ articles: [{ album: { id: 7, name: 'Iceland' } }] })
+    expect(Object.keys(articleView ?? {})).toEqual([
+      'id',
+      'title',
+      'content',
+      'status',
+      'album',
+      'images',
+      'createdAt',
+      'updatedAt',
+    ])
+    expect(articleDelete).toEqual({ albumId: 7, articleId: 21, deleted: false })
+    expect(output.join('\n')).not.toContain('journey')
+  })
+
+  test('creates and edits journeys with typed mutation payloads', async () => {
     const output: string[] = []
     const dependencies = await temporaryDependencies(
       (body) => {
         if (body.operationName === 'CliCreateAlbum') {
           expect(body.variables).toEqual({
-            input: { name: 'New album', permission: 'private', tagIds: [3] },
+            input: { name: 'New journey', permission: 'private', tagIds: [3] },
           })
-          return Response.json({ data: { createAlbum: { ...album, name: 'New album' } } })
+          return Response.json({ data: { createAlbum: { ...album, name: 'New journey' } } })
         }
         expect(body.operationName).toBe('CliUpdateAlbum')
         expect(body.variables).toEqual({
@@ -243,11 +311,11 @@ describe('album commands', () => {
       { stdout: (message) => output.push(message) },
     )
 
-    await runAlbumCreate({ name: 'New album', tagId: ['3'], json: true }, dependencies)
-    await runAlbumEdit({ id: 7, coverImageId: 11, clearTimezone: true }, dependencies)
+    await runJourneyCreate({ name: 'New journey', tagId: ['3'], json: true }, dependencies)
+    await runJourneyEdit({ id: 7, coverImageId: 11, clearTimezone: true }, dependencies)
 
-    expect(JSON.parse(output[0] ?? '')).toMatchObject({ id: 7, name: 'New album' })
-    expect(output[1]).toBe('✓ Updated album 7 (Iceland).')
+    expect(JSON.parse(output[0] ?? '')).toMatchObject({ id: 7, name: 'New journey' })
+    expect(output[1]).toBe('✓ Updated journey 7 (Iceland).')
   })
 
   test('manages image and tag membership', async () => {
@@ -278,10 +346,10 @@ describe('album commands', () => {
       { stdout() {} },
     )
 
-    await runAlbumImageAdd({ albumId: 7, imageIds: ['11', '12,11'] }, dependencies)
-    await runAlbumImageRemove({ albumId: 7, imageIds: [11], force: true }, dependencies)
-    await runAlbumTagAdd({ albumId: 7, tagIds: ['3', '4', '3'] }, dependencies)
-    await runAlbumTagRemove({ albumId: 7, tagIds: [3] }, dependencies)
+    await runJourneyImageAdd({ journeyId: 7, imageIds: ['11', '12,11'] }, dependencies)
+    await runJourneyImageRemove({ journeyId: 7, imageIds: [11], force: true }, dependencies)
+    await runJourneyTagAdd({ journeyId: 7, tagIds: ['3', '4', '3'] }, dependencies)
+    await runJourneyTagRemove({ journeyId: 7, tagIds: [3] }, dependencies)
 
     expect(operations).toEqual([
       'CliAddImagesToAlbum',
@@ -307,14 +375,14 @@ describe('album commands', () => {
       { stdout: (message) => output.push(message) },
     )
 
-    await runAlbumImageAdd({ albumId: 7, imageIds: [11, 12, 13] }, dependencies)
-    expect(output).toEqual(['✓ Added 2 images to album 7 (Iceland). 1 already in the album.'])
+    await runJourneyImageAdd({ journeyId: 7, imageIds: [11, 12, 13] }, dependencies)
+    expect(output).toEqual(['✓ Added 2 images to journey 7 (Iceland). 1 already in the journey.'])
 
     // Valid images are applied and printed before the failure is raised.
     await expect(
-      runAlbumImageAdd({ albumId: 7, imageIds: [11, 99], json: true }, dependencies),
+      runJourneyImageAdd({ journeyId: 7, imageIds: [11, 99], json: true }, dependencies),
     ).rejects.toThrow(
-      '1 of 2 images could not be added to album 7: 99. Check that these image IDs belong to your library.',
+      '1 of 2 images could not be added to journey 7: 99. Check that these image IDs belong to your library.',
     )
     expect(JSON.parse(output[1] ?? '')).toMatchObject({
       addedCount: 1,
@@ -324,14 +392,14 @@ describe('album commands', () => {
     })
 
     await expect(
-      runAlbumImageAdd({ albumId: 7, imageIds: [11, 99] }, dependencies),
+      runJourneyImageAdd({ journeyId: 7, imageIds: [11, 99] }, dependencies),
     ).rejects.toThrow('1 of 2 images could not be added')
-    expect(output[2]).toBe('✓ Added 1 image to album 7 (Iceland).')
+    expect(output[2]).toBe('✓ Added 1 image to journey 7 (Iceland).')
 
     // Nothing changed, so there is no success line to print.
     await expect(
-      runAlbumImageAdd({ albumId: 7, imageIds: [98, 99] }, dependencies),
-    ).rejects.toThrow('2 of 2 images could not be added to album 7: 98, 99.')
+      runJourneyImageAdd({ journeyId: 7, imageIds: [98, 99] }, dependencies),
+    ).rejects.toThrow('2 of 2 images could not be added to journey 7: 98, 99.')
     expect(output).toHaveLength(3)
   })
 
@@ -345,21 +413,21 @@ describe('album commands', () => {
       { stdout() {} },
     )
 
-    await expect(runAlbumImageAdd({ albumId: 7, imageIds: [] }, dependencies)).rejects.toThrow(
-      'At least one image ID is required',
-    )
-    await expect(runAlbumImageAdd({ albumId: 7, imageIds: [' , '] }, dependencies)).rejects.toThrow(
+    await expect(runJourneyImageAdd({ journeyId: 7, imageIds: [] }, dependencies)).rejects.toThrow(
       'At least one image ID is required',
     )
     await expect(
-      runAlbumImageAdd({ albumId: 7, imageIds: ['11', 'abc'] }, dependencies),
+      runJourneyImageAdd({ journeyId: 7, imageIds: [' , '] }, dependencies),
+    ).rejects.toThrow('At least one image ID is required')
+    await expect(
+      runJourneyImageAdd({ journeyId: 7, imageIds: ['11', 'abc'] }, dependencies),
     ).rejects.toThrow('Image IDs must contain only positive integers')
     await expect(
-      runAlbumImageRemove({ albumId: 0, imageIds: [11], force: true }, dependencies),
-    ).rejects.toThrow('Album ID must be a positive integer')
+      runJourneyImageRemove({ journeyId: 0, imageIds: [11], force: true }, dependencies),
+    ).rejects.toThrow('Journey ID must be a positive integer')
     await expect(
-      runAlbumImageAdd(
-        { albumId: 7, imageIds: Array.from({ length: 501 }, (_, index) => index + 1) },
+      runJourneyImageAdd(
+        { journeyId: 7, imageIds: Array.from({ length: 501 }, (_, index) => index + 1) },
         dependencies,
       ),
     ).rejects.toThrow('At most 500 image IDs can be changed per command (received 501)')
@@ -394,9 +462,9 @@ describe('album commands', () => {
       },
     )
 
-    await runAlbumImageRemove({ albumId: 7, imageIds: [11, 12, 13], json: true }, dependencies)
+    await runJourneyImageRemove({ journeyId: 7, imageIds: [11, 12, 13], json: true }, dependencies)
     expect(JSON.parse(output[0] ?? '')).toEqual({
-      albumId: 7,
+      journeyId: 7,
       imageIds: [11, 12, 13],
       removed: false,
     })
@@ -404,9 +472,9 @@ describe('album commands', () => {
 
     answer = true
     await expect(
-      runAlbumImageRemove({ albumId: 7, imageIds: [11, 12, 13], json: true }, dependencies),
+      runJourneyImageRemove({ journeyId: 7, imageIds: [11, 12, 13], json: true }, dependencies),
     ).rejects.toThrow(
-      '1 of 3 images could not be removed from album 7: 13. These images are not in the album.',
+      '1 of 3 images could not be removed from journey 7: 13. These images are not in the journey.',
     )
     expect(JSON.parse(output[1] ?? '')).toMatchObject({
       failedImageIds: [13],
@@ -414,12 +482,12 @@ describe('album commands', () => {
       removedCount: 2,
     })
     expect(prompts).toEqual([
-      'Remove 3 images from album "Iceland" (ID 7)?',
-      'Remove 3 images from album "Iceland" (ID 7)?',
+      'Remove 3 images from journey "Iceland" (ID 7)?',
+      'Remove 3 images from journey "Iceland" (ID 7)?',
     ])
   })
 
-  test('cancels and force-deletes albums safely', async () => {
+  test('cancels and force-deletes journeys safely', async () => {
     const output: string[] = []
     let requests = 0
     const dependencies = await temporaryDependencies(
@@ -441,16 +509,16 @@ describe('album commands', () => {
       },
     )
 
-    await runAlbumDelete({ id: 7, json: true }, dependencies)
+    await runJourneyDelete({ id: 7, json: true }, dependencies)
     expect(JSON.parse(output[0] ?? '')).toEqual({ deleted: false, id: 7 })
     expect(requests).toBe(1)
 
-    await runAlbumDelete({ id: 7, force: true, json: true }, dependencies)
+    await runJourneyDelete({ id: 7, force: true, json: true }, dependencies)
     expect(JSON.parse(output[1] ?? '')).toEqual({ deleted: true, id: 7 })
     expect(requests).toBe(2)
   })
 
-  test('refreshes album collection without confirmation', async () => {
+  test('refreshes journey collection without confirmation', async () => {
     const output: string[] = []
     const operations: string[] = []
     const dependencies = await temporaryDependencies(
@@ -463,8 +531,8 @@ describe('album commands', () => {
       { stdout: (message) => output.push(message) },
     )
 
-    await runAlbumRefresh({ id: 7, json: true }, dependencies)
-    await runAlbumRefresh({ id: 7 }, dependencies)
+    await runJourneyRefresh({ id: 7, json: true }, dependencies)
+    await runJourneyRefresh({ id: 7 }, dependencies)
 
     expect(operations).toEqual(['CliRefreshAlbum', 'CliRefreshAlbum'])
     expect(JSON.parse(output[0] ?? '')).toMatchObject({
@@ -472,14 +540,14 @@ describe('album commands', () => {
       name: 'Iceland',
       status: 'collecting',
     })
-    expect(output[1]).toContain('Refreshing album 7 (Iceland)')
-    await expect(runAlbumRefresh({ id: 0 }, dependencies)).rejects.toThrow(
-      'Album ID must be a positive integer',
+    expect(output[1]).toContain('Refreshing journey 7 (Iceland)')
+    await expect(runJourneyRefresh({ id: 0 }, dependencies)).rejects.toThrow(
+      'Journey ID must be a positive integer',
     )
   })
 })
 
-describe('album article commands', () => {
+describe('journey article commands', () => {
   test('extracts canonical image tokens in stable order', () => {
     expect(
       extractArticleImageIds(
@@ -488,7 +556,7 @@ describe('album article commands', () => {
     ).toEqual([11, 9])
   })
 
-  test('lists and views articles by album ID', async () => {
+  test('lists and views articles by journey ID', async () => {
     const output: string[] = []
     const dependencies = await temporaryDependencies(
       (body) => {
@@ -510,10 +578,10 @@ describe('album article commands', () => {
     )
 
     await runArticleList({ json: true, page: 1, pageSize: 12 }, dependencies)
-    await runArticleView({ albumId: 7, contentOnly: true }, dependencies)
+    await runArticleView({ journeyId: 7, contentOnly: true }, dependencies)
 
     expect(JSON.parse(output[0] ?? '')).toMatchObject({
-      articles: [{ id: 21, album: { id: 7 }, images: [{ id: 11 }] }],
+      articles: [{ id: 21, journey: { id: 7 }, images: [{ id: 11 }] }],
     })
     expect(output[1]).toBe(article.content)
   })
@@ -548,7 +616,7 @@ describe('album article commands', () => {
     await Bun.write(contentPath, markdown)
 
     await runArticleEdit(
-      { albumId: 7, contentFile: contentPath, title: '  Trip notes  ', json: true },
+      { journeyId: 7, contentFile: contentPath, title: '  Trip notes  ', json: true },
       dependencies,
     )
     expect(JSON.parse(output[0] ?? '')).toMatchObject({ id: 21, content: article.content })
@@ -572,12 +640,15 @@ describe('album article commands', () => {
       },
       { stdout: (message) => output.push(message) },
     )
-    await runArticleEdit({ albumId: 7, language: 'fr', title: 'Voyage', json: true }, dependencies)
+    await runArticleEdit(
+      { journeyId: 7, language: 'fr', title: 'Voyage', json: true },
+      dependencies,
+    )
     expect(operations).toEqual(['CliUpsertArticle', 'CliAlbumArticle'])
     expect(JSON.parse(output[0] ?? '')).toMatchObject({ title: 'Voyage', content: 'Texte' })
   })
 
-  test('publishes and unpublishes after resolving the album article', async () => {
+  test('publishes and unpublishes after resolving the journey article', async () => {
     const operations: string[] = []
     const dependencies = await temporaryDependencies(
       (body) => {
@@ -600,8 +671,8 @@ describe('album article commands', () => {
       { stdout() {} },
     )
 
-    await runArticlePublish({ albumId: 7 }, dependencies)
-    await runArticleUnpublish({ albumId: 7 }, dependencies)
+    await runArticlePublish({ journeyId: 7 }, dependencies)
+    await runArticleUnpublish({ journeyId: 7 }, dependencies)
     expect(operations).toEqual([
       'CliAlbumArticle',
       'CliPublishArticle',
@@ -643,19 +714,19 @@ describe('album article commands', () => {
       },
     )
 
-    expect(runArticleView({ albumId: 7 }, dependencies)).rejects.toThrow(
-      'rawback album article edit 7',
+    expect(runArticleView({ journeyId: 7 }, dependencies)).rejects.toThrow(
+      'rawback journey article edit 7',
     )
     hasArticle = true
-    await runArticleDelete({ albumId: 7, json: true }, dependencies)
+    await runArticleDelete({ journeyId: 7, json: true }, dependencies)
     expect(JSON.parse(output[0] ?? '')).toEqual({
-      albumId: 7,
+      journeyId: 7,
       articleId: 21,
       deleted: false,
     })
-    await runArticleDelete({ albumId: 7, force: true, json: true }, dependencies)
+    await runArticleDelete({ journeyId: 7, force: true, json: true }, dependencies)
     expect(JSON.parse(output[1] ?? '')).toEqual({
-      albumId: 7,
+      journeyId: 7,
       articleId: 21,
       deleted: true,
     })

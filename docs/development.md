@@ -93,6 +93,7 @@ while iterating:
 bun run typecheck
 bun run test
 bun run lint
+bun run lint:names
 bun run format:check
 bun run build
 ```

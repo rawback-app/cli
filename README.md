@@ -2,7 +2,7 @@
 
 Use [Rawback](https://rawback.app) (出片 in Chinese) from a terminal or an automation script. The
 CLI can sign in to your account, upload photo and RAW files, search your library,
-manage albums and their Markdown articles, inspect usage, and open your profile
+manage journeys and their Markdown articles, inspect usage, and open your profile
 in a browser.
 
 ## What you can do
@@ -14,11 +14,11 @@ in a browser.
   metadata, capture date, rating, access level, place, and distance from a point.
 - Choose who can see each photo: private, any signed-in user, or public.
 - Discover public photography Spots near you and plan sunrise, sunset and golden hour there.
-- Create and curate albums, smart filters, cover images, tags, and Markdown stories.
+- Create and curate journeys, smart filters, cover images, tags, and Markdown stories.
 - List and inspect daily AI-generated dream recaps, including their contributing photos.
 - Browse content shared with you and manage your outgoing share links.
 - Control a Canon camera over CCAPI: shoot, change settings, browse and download the card, and stream live view.
-- Import photos you pick in Google Photos, and export library photos, albums, or a date range to Google Photos.
+- Import photos you pick in Google Photos, and export library photos, journeys, or a date range to Google Photos.
 - Manage the SFTP credentials associated with your account.
 - Inspect the shared local configuration without exposing its SFTP password.
 - Inspect upload sessions, storage usage, AI credits, and pricing.
@@ -150,7 +150,7 @@ These commands work immediately after sign-in:
 ```bash
 rawback photos list
 rawback dream list
-rawback album list
+rawback journey list
 rawback shares list
 rawback uploads
 rawback usage
@@ -166,7 +166,7 @@ Add `--json` to data-oriented commands when you need structured output:
 ```bash
 rawback photos list --page-size 10 --json
 rawback dream get 42 --json
-rawback shares list --scope with-me --type album --json
+rawback shares list --scope with-me --type journey --json
 rawback usage --json
 rawback config view --json
 ```
@@ -311,7 +311,7 @@ Both connect your Google account in the browser the first time:
 rawback import google                         # pick in Google's picker, confirm, import
 rawback export google --dry-run               # how many photos, how large, already sent
 rawback export google --from 2024-06-01 --to 2024-06-30
-rawback export google --album 12 --album-title "Iceland"
+rawback export google --journey 12 --album-title "Iceland"
 rawback export google --images-file ids.txt --file fullsize --yes --no-wait
 rawback google status                         # linked account and running transfers
 rawback google jobs                           # history; follow one with google job <id> --watch
@@ -411,17 +411,17 @@ rawback dream get 42
 # Retry a failed dream after an AI-credit warning
 rawback dream retry 42
 
-# Create and inspect an album
-rawback album create --name "Iceland" --permission private
-rawback album view 42
+# Create and inspect a journey
+rawback journey create --name "Iceland" --permission private
+rawback journey view 42
 
-# Recollect the photos matching an album's smart filter
-rawback album refresh 42
+# Recollect the photos matching a journey's smart filter
+rawback journey refresh 42
 
-# Add photos and write the album's Markdown article
-rawback album image add 42 108 109 110
-rawback album article edit 42 --title "Iceland in winter" --content-file story.md
-rawback album article publish 42
+# Add photos and write the journey's Markdown article
+rawback journey image add 42 108 109 110
+rawback journey article edit 42 --title "Iceland in winter" --content-file story.md
+rawback journey article publish 42
 
 # Browse incoming shares and manage an outgoing link
 rawback shares list --scope with-me --type photo
@@ -448,8 +448,8 @@ rawback photos upload --help
 rawback spots --help
 rawback dream --help
 rawback config --help
-rawback album --help
-rawback album article --help
+rawback journey --help
+rawback journey article --help
 rawback shares list --help
 ```
 
@@ -500,7 +500,7 @@ terminal and JSON output, including the ones inside `environments`.
 
 Log files are written at mode `0600` too, and secret field and header names are
 replaced with `[REDACTED]` before a record reaches disk. At `--log-level trace`
-the log does record request and response bodies — file paths and album titles
+the log does record request and response bodies — file paths and journey titles
 among them — so turn that on to diagnose something rather than leaving it on.
 See [Logging](docs/configuration.md#logging).
 
@@ -544,10 +544,10 @@ file with each GitHub Release.
 
 ## Article languages
 
-`rawback album article versions 42 --json` lists available languages and revisions.
+`rawback journey article versions 42 --json` lists available languages and revisions.
 Use `view 42 --language fr` or `edit 42 --language fr --content-file story.md`.
 `translate 42 --from en --to fr` saves a translation for **10 credits**, immediately
 sharing the article's publication settings. Existing targets require `--overwrite`.
 Use `default 42 --language fr`, `label 42 --from und --to en`, or
-`delete-version 42 --language fr` under `rawback album article` to manage versions.
+`delete-version 42 --language fr` under `rawback journey article` to manage versions.
 The default version cannot be deleted. All commands support `--json`.

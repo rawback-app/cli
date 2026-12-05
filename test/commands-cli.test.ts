@@ -330,10 +330,14 @@ describe('new command hierarchy', () => {
     expect(remove.stderr).toContain('requires an interactive terminal unless --force is provided')
     expect(remove.stderr).not.toContain('Authentication credentials')
   })
+})
 
-  test('documents the album command hierarchy', () => {
-    const album = runCli('album', '--help')
-    for (const command of [
+// `rawback album` is a hidden alias of `rawback journey`: the same tree, the
+// same validation and the same messages.
+describe.each(['journey', 'album'])('rawback %s', (command) => {
+  test('documents the command hierarchy', () => {
+    const journey = runCli(command, '--help')
+    for (const subcommand of [
       'list',
       'view',
       'create',
@@ -344,10 +348,10 @@ describe('new command hierarchy', () => {
       'tag',
       'article',
     ]) {
-      expect(album.stdout).toContain(command)
+      expect(journey.stdout).toContain(subcommand)
     }
 
-    const create = runCli('album', 'create', '--help')
+    const create = runCli(command, 'create', '--help')
     for (const flag of [
       '--name',
       '--description',
@@ -361,99 +365,126 @@ describe('new command hierarchy', () => {
       expect(create.stdout).toContain(flag)
     }
 
-    const refresh = runCli('album', 'refresh', '7', '--help')
+    const refresh = runCli(command, 'refresh', '7', '--help')
     expect(refresh.stdout).toContain('--json')
     expect(refresh.stdout).not.toContain('--force')
 
-    const article = runCli('album', 'article', '--help')
-    for (const command of ['list', 'view', 'edit', 'publish', 'unpublish', 'delete']) {
-      expect(article.stdout).toContain(command)
+    const article = runCli(command, 'article', '--help')
+    for (const subcommand of ['list', 'view', 'edit', 'publish', 'unpublish', 'delete']) {
+      expect(article.stdout).toContain(subcommand)
     }
-    const articleEdit = runCli('album', 'article', 'edit', '7', '--help')
+    const articleEdit = runCli(command, 'article', 'edit', '7', '--help')
     expect(articleEdit.stdout).toContain('--title')
     expect(articleEdit.stdout).toContain('--content-file')
   })
 
-  test('requires album, membership, and article subcommands', () => {
-    const album = runCli('album')
-    expect(album.exitCode).toBe(1)
-    expect(album.stderr).toContain('Choose an album command')
-    expect(album.stderr).toContain('delete, refresh, image')
+  test('requires journey, membership, and article subcommands', () => {
+    const journey = runCli(command)
+    expect(journey.exitCode).toBe(1)
+    expect(journey.stderr).toContain('Choose a journey command')
+    expect(journey.stderr).toContain('delete, refresh, image')
 
-    const image = runCli('album', 'image')
+    const image = runCli(command, 'image')
     expect(image.exitCode).toBe(1)
-    expect(image.stderr).toContain('Choose an album image command')
+    expect(image.stderr).toContain('Choose a journey image command')
 
-    const article = runCli('album', 'article')
+    const article = runCli(command, 'article')
     expect(article.exitCode).toBe(1)
-    expect(article.stderr).toContain('Choose an album article command')
+    expect(article.stderr).toContain('Choose a journey article command')
   })
 
-  test('validates album edits and article inputs before authentication', () => {
-    const albumEdit = runCli('album', 'edit', '7')
-    expect(albumEdit.exitCode).toBe(1)
-    expect(albumEdit.stderr).toContain('requires at least one change option')
-    expect(albumEdit.stderr).not.toContain('Authentication credentials')
+  test('validates journey edits and article inputs before authentication', () => {
+    const journeyEdit = runCli(command, 'edit', '7')
+    expect(journeyEdit.exitCode).toBe(1)
+    expect(journeyEdit.stderr).toContain('requires at least one change option')
+    expect(journeyEdit.stderr).not.toContain('Authentication credentials')
 
-    const articleEdit = runCli('album', 'article', 'edit', '7')
+    const articleEdit = runCli(command, 'article', 'edit', '7')
     expect(articleEdit.exitCode).toBe(1)
     expect(articleEdit.stderr).toContain('requires --title or --content-file')
     expect(articleEdit.stderr).not.toContain('Authentication credentials')
 
-    const badId = runCli('album', 'view', '0')
+    const badId = runCli(command, 'view', '0')
     expect(badId.exitCode).toBe(1)
-    expect(badId.stderr).toContain('Album ID must be a positive integer')
+    expect(badId.stderr).toContain('Journey ID must be a positive integer')
     expect(badId.stderr).not.toContain('Authentication credentials')
   })
 
-  test('accepts several image IDs for album membership', () => {
-    const add = runCli('album', 'image', 'add', '--help')
+  test('accepts several image IDs for journey membership', () => {
+    const add = runCli(command, 'image', 'add', '--help')
     expect(add.exitCode).toBe(0)
-    expect(add.stdout).toContain('add <album-id> <image-ids..>')
-    expect(add.stdout).toContain('add one or more photos to an album')
+    expect(add.stdout).toContain('add <journey-id> <image-ids..>')
+    expect(add.stdout).toContain('add one or more photos to a journey')
 
-    const remove = runCli('album', 'image', 'remove', '--help')
-    expect(remove.stdout).toContain('remove <album-id> <image-ids..>')
+    const remove = runCli(command, 'image', 'remove', '--help')
+    expect(remove.stdout).toContain('remove <journey-id> <image-ids..>')
     expect(remove.stdout).toContain('--force')
 
-    const missingIds = runCli('album', 'image', 'add', '7')
+    const missingIds = runCli(command, 'image', 'add', '7')
     expect(missingIds.exitCode).toBe(1)
     expect(missingIds.stderr).toContain('Not enough non-option arguments')
 
-    const badIds = runCli('album', 'image', 'add', '7', '11', 'abc')
+    const badIds = runCli(command, 'image', 'add', '7', '11', 'abc')
     expect(badIds.exitCode).toBe(1)
     expect(badIds.stderr).toContain('Image IDs must contain only positive integers')
     expect(badIds.stderr).not.toContain('Authentication credentials')
 
-    const badRemove = runCli('album', 'image', 'remove', '7', '11,0', '--force')
+    const badRemove = runCli(command, 'image', 'remove', '7', '11,0', '--force')
     expect(badRemove.exitCode).toBe(1)
     expect(badRemove.stderr).toContain('Image IDs must contain only positive integers')
     expect(badRemove.stderr).not.toContain('Authentication credentials')
 
     // Validation passed, so the command gets as far as needing credentials.
-    const valid = runCli('album', 'image', 'add', '7', '11', '12,13')
+    const valid = runCli(command, 'image', 'add', '7', '11', '12,13')
     expect(valid.exitCode).toBe(1)
     expect(valid.stderr).not.toContain('Image IDs')
   })
 
-  test('rejects incompatible album and article options', () => {
-    const clearConflict = runCli('album', 'edit', '7', '--camera-id', '2', '--clear-camera')
+  test('rejects incompatible journey and article options', () => {
+    const clearConflict = runCli(command, 'edit', '7', '--camera-id', '2', '--clear-camera')
     expect(clearConflict.exitCode).toBe(1)
     expect(clearConflict.stderr).toContain('cannot be used together')
 
-    const outputConflict = runCli('album', 'article', 'view', '7', '--content-only', '--json')
+    const outputConflict = runCli(command, 'article', 'view', '7', '--content-only', '--json')
     expect(outputConflict.exitCode).toBe(1)
     expect(outputConflict.stderr).toContain('--content-only and --json cannot be used together')
   })
 
   // Both output flags default to false, so a presence-based conflict check
   // (yargs `.conflicts()`) fired on every invocation — even with no flags.
-  test('accepts album article view without output flags', () => {
+  test('accepts journey article view without output flags', () => {
     for (const extra of [[], ['--json'], ['--content-only']]) {
-      const result = runCli('album', 'article', 'view', '7', ...extra)
+      const result = runCli(command, 'article', 'view', '7', ...extra)
       expect(result.stderr).not.toContain('cannot be used together')
       expect(result.stderr).not.toContain('mutually exclusive')
     }
+  })
+})
+
+describe('the rawback album alias', () => {
+  test('stays out of the help', () => {
+    const root = runCli('--help')
+    expect(root.exitCode).toBe(0)
+    expect(root.stdout).toContain('rawback journey')
+    expect(root.stdout).not.toContain('rawback album')
+  })
+
+  test('still answers its own help', () => {
+    const help = runCli('album', 'list', '--help')
+    expect(help.exitCode).toBe(0)
+    expect(help.stdout).toContain('rawback album list')
+    expect(help.stdout).toContain('--search')
+  })
+
+  test('accepts the old --type album on shares list', () => {
+    for (const type of ['journey', 'album']) {
+      const result = runCli('shares', 'list', '--type', type, '--page', '0')
+      expect(result.exitCode).toBe(1)
+      expect(result.stderr).toContain('--page must be a positive integer')
+    }
+    const unknown = runCli('shares', 'list', '--type', 'folder')
+    expect(unknown.exitCode).toBe(1)
+    expect(unknown.stderr).toContain('"photo", "journey", "dream"')
   })
 })
 
@@ -598,7 +629,7 @@ describe('Google Photos commands', () => {
         '--all',
         '--from',
         '--to',
-        '--album',
+        '--journey',
         '--image',
         '--images-file',
         '--include-secret',
@@ -673,10 +704,20 @@ describe('Google Photos commands', () => {
     'reject conflicting or malformed export selections before authentication',
     () => {
       const cases: Array<[string[], string]> = [
-        [['--all', '--album', '3'], 'Choose one selection, not --all and --album'],
+        [['--all', '--journey', '3'], 'Choose one selection, not --all and --journey'],
+        // --album is the old name of --journey and still selects journeys. A
+        // message names the flag that was typed: the old one only when every
+        // ID came under it.
+        [['--all', '--album', '3'], 'Choose one selection, not --all and --album:'],
+        [['--album', '3', '--image', '2'], 'not --album and --image/--images-file'],
+        [
+          ['--all', '--journey', '3', '--album', '4'],
+          'Choose one selection, not --all and --journey:',
+        ],
         [['--from', '2024-01-01', '--image', '5'], 'not --from/--to and --image/--images-file'],
         [['--from', '2024-13-01'], '--from must be a valid YYYY-MM-DD date or RFC3339 timestamp'],
         [['--from', '2024-05-01', '--to', '2024-04-01'], '--from must not be later than --to'],
+        [['--journey', 'abc'], '--journey must contain only positive integers'],
         [['--album', 'abc'], '--album must contain only positive integers'],
         [
           ['--no-album', '--album-title', 'Trips'],
@@ -699,6 +740,7 @@ describe('Google Photos commands', () => {
     () => {
       for (const flags of [
         ['--dry-run', '--json'],
+        ['--dry-run', '--no-album', '--journey', '3,4'],
         ['--dry-run', '--no-album', '--album', '3,4'],
         ['--yes', '--from', '2024-01-01', '--no-skip-exported', '--file', 'fullsize', '--no-wait'],
       ]) {
