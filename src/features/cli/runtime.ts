@@ -1,5 +1,4 @@
 import { createProgram } from '../../cli.ts'
-import { bootstrapConfig } from '../../config-init.ts'
 import { CommandOutput } from '../../ui/output.tsx'
 import { helpDocument } from './help.ts'
 
@@ -63,7 +62,12 @@ export async function runCli(
     // return above, and every help request takes the branch below. The logger
     // is built lazily behind the same boundary, so neither path creates
     // `~/.rawback/logs/` either.
-    if (!isConfigInit(parseArgs)) await bootstrapConfig(output)
+    // Loaded here rather than at the top: it reaches the whole SDK, which
+    // `--help` and `--version` have no use for.
+    if (!isConfigInit(parseArgs)) {
+      const { bootstrapConfig } = await import('../../config-init.ts')
+      await bootstrapConfig(output)
+    }
     const { commandLogger, flushCommandLogger } = await import('../../logging.ts')
     const command = commandName(parseArgs)
     const logger = (await commandLogger()).child({ component: 'cli', command })

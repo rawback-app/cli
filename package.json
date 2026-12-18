@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun run src/index.ts",
-    "build": "bun build --compile --minify --external cpu-features --outfile dist/rawback src/index.ts",
+    "build": "bun build --compile --minify --bytecode --format=esm --external cpu-features --outfile dist/rawback src/index.ts",
     "build:windows-arm64": "bun run scripts/build-windows-arm64.ts",
     "build:all": "goreleaser build --snapshot --clean",
     "typecheck": "tsc --noEmit",
@@ -21,7 +21,7 @@
   "dependencies": {
     "@inquirer/prompts": "^8.7.0",
     "@rawback/ccapi-js": "1.1.3",
-    "@rawback/sdk": "0.3.6",
+    "@rawback/sdk": "0.3.7",
     "ink": "^7.1.1",
     "react": "^19.2.8",
     "react-devtools-core": "^7.0.1",

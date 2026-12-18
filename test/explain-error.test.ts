@@ -33,9 +33,9 @@ afterEach(() => setSelectedEnvironment(undefined))
 describe('explainError', () => {
   test('explains the HTTP 401 the API sends for an expired session on GraphQL', () => {
     // What production answered: a REST envelope, not GraphQL's shape, so the
-    // SDK could only say "GraphQL request failed".
+    // SDK can say no more than the status.
     const error = graphqlFailure(401)
-    expect(error.message).toBe('GraphQL request failed')
+    expect(error.message).toBe('GraphQL request failed (HTTP 401)')
 
     expect(explainError(error)).toEqual({
       message: `Your Rawback session has expired or was signed out. Trace ID: ${TRACE}.`,
@@ -151,7 +151,9 @@ describe('explainError', () => {
 
   test('keeps the message of GraphQL errors that have none of their own', () => {
     const error = graphqlFailure(200, [{ extensions: { code: 'INTERNAL' } }])
-    expect(explainError(error)).toEqual({ message: `GraphQL request failed Trace ID: ${TRACE}.` })
+    expect(explainError(error)).toEqual({
+      message: `GraphQL request failed (HTTP 200) Trace ID: ${TRACE}.`,
+    })
   })
 
   test('names the status of any other refusal', () => {

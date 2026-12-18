@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   validate:
-    runs-on: checklane-2vcpu-ubuntu-2404
+    runs-on: wisprun
 
     steps:
       - name: Checkout code
@@ -70,7 +70,7 @@ jobs:
       matrix:
         include:
           - name: Linux x86-64
-            runner: blacksmith-2vcpu-ubuntu-2404
+            runner: wisprun
             arch: x64
           - name: Linux arm64
             runner: ubuntu-24.04-arm

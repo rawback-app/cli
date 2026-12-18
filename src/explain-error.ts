@@ -8,7 +8,7 @@ import { traceIdOf } from './trace.ts'
  * The SDK's errors are accurate but terse. When the server refuses a request
  * before GraphQL runs (an expired session, a proxy's error page, a gateway
  * timeout), the reply carries no GraphQL `errors`, and the SDK can only say
- * "GraphQL request failed". The HTTP status it keeps is enough to say more.
+ * "GraphQL request failed (HTTP 401)". The status is enough to say more.
  *
  * Like `trace.ts`, this reads errors by shape rather than with `instanceof`:
  * cli.ts imports it on every invocation, and importing the SDK here would put
@@ -130,7 +130,7 @@ function reasonOf(error: FailureShape): string | undefined {
 
 /**
  * The server's own words, or `undefined` when the error message is the SDK's
- * stand-in for a reply that had none ("GraphQL request failed", "HTTP request
+ * stand-in for a reply that had none ("GraphQL request failed (HTTP 502)", "HTTP request
  * failed with status 502").
  */
 function serverMessageOf(error: FailureShape): string | undefined {
