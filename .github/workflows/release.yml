@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: checklane-2vcpu-ubuntu-2404
+    runs-on: wisprun
     timeout-minutes: 45
 
     steps:
