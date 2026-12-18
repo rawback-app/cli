@@ -52,6 +52,19 @@ interactive-only animations are disabled for injected or redirected output.
 Injectable dependency objects let tests replace network clients, prompts,
 output, filesystem paths, and SFTP transports.
 
+## Startup
+
+`rawback --help`, `rawback --version` and every `<command> --help` must not
+load `@rawback/sdk`: it costs more than the rest of startup together.
+`src/cli.ts` and `src/features/cli/runtime.ts` reach SDK-backed modules only
+through `await import(...)` on the path that runs a command.
+`test/startup.test.ts` runs those paths with a preload that throws when the SDK
+loads, so a static import added on the way fails the suite.
+
+The standalone binary is compiled with `--bytecode` (ESM, because the entry
+point uses top-level await), which skips parsing at launch. Bytecode is tied to
+the Bun version that built it, so it is rebuilt with every release.
+
 ## Camera client
 
 Camera support is built on `@rawback/ccapi-js`, pinned exactly like the SDK. Two

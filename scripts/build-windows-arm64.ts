@@ -19,6 +19,8 @@ try {
     },
     external: ['cpu-features'],
     minify: true,
+    bytecode: true,
+    format: 'esm',
   })
 
   if (!result.success) {

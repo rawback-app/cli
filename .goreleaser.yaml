@@ -25,6 +25,11 @@ builds:
     flags:
       - --compile
       - --minify
+      # Precompiled bytecode: the binary skips parsing its bundle at every
+      # start, which is most of `rawback --version`'s time. ESM because the
+      # entry point uses top-level await.
+      - --bytecode
+      - --format=esm
       - --external
       - cpu-features
 
