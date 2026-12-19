@@ -2,7 +2,7 @@
 
 ## Prerequisites and setup
 
-The repository pins Bun 1.4.0 in `package.json`. Install exactly the locked
+The repository pins Bun 1.5.0 in `package.json`. Install exactly the locked
 dependency graph before developing:
 
 ```bash
@@ -61,9 +61,12 @@ through `await import(...)` on the path that runs a command.
 `test/startup.test.ts` runs those paths with a preload that throws when the SDK
 loads, so a static import added on the way fails the suite.
 
-The standalone binary is compiled with `--bytecode` (ESM, because the entry
-point uses top-level await), which skips parsing at launch. Bytecode is tied to
-the Bun version that built it, so it is rebuilt with every release.
+A native `bun run build` uses `bun compile` (ahead-of-time machine code, ESM,
+because the entry point uses top-level await). That executable starts faster
+and uses less memory than the JIT, and `--trim` drops unused runtime APIs.
+AOT cannot cross-compile, so GoReleaser and the Windows arm64 script still
+emit a JIT executable with `--bytecode --trim`. Bytecode is tied to the Bun
+version that built it, so release binaries are rebuilt with every release.
 
 ## Camera client
 
@@ -187,8 +190,10 @@ throws `JsonResponseError`.
 
 Pushes to `main` update the Release Please PR. Merging that PR creates a version
 tag; the release workflow validates the commit and uses GoReleaser's Bun builder
-to publish Linux, macOS, and Windows archives for x86-64 and arm64 plus
-`checksums.txt`. Run the same cross-build locally with:
+to cross-compile JIT executables (`--bytecode --trim`) for Linux, macOS, and
+Windows archives for x86-64 and arm64 plus `checksums.txt`. Native
+`bun run build` is the AOT path; AOT cannot emit another platform's binary.
+Run the same cross-build locally with:
 
 ```bash
 bun run build:all

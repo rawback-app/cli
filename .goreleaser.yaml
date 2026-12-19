@@ -25,10 +25,13 @@ builds:
     flags:
       - --compile
       - --minify
-      # Precompiled bytecode: the binary skips parsing its bundle at every
-      # start, which is most of `rawback --version`'s time. ESM because the
-      # entry point uses top-level await.
+      # bun compile (AOT) only builds for the host platform, so release
+      # cross-compiles stay on the JIT executable. Bytecode still skips
+      # parsing at start; ESM because the entry point uses top-level await.
+      # --trim drops the bun CLI from the executable: Bun 1.5 otherwise
+      # ships a larger runtime than 1.4.
       - --bytecode
+      - --trim
       - --format=esm
       - --external
       - cpu-features

@@ -19,7 +19,7 @@ scripts and a Homebrew cask — **not** published to npm.
 | -------------------------------------------------------- | -------------------------------------------------------------------- |
 | `bun run check`                                          | **The gate.** typecheck → test → lint → names → format:check → build |
 | `bun run dev`                                            | Run from source (`bun run src/index.ts`)                             |
-| `bun run build`                                          | Compile the standalone binary to `dist/rawback`                      |
+| `bun run build`                                          | AOT-compile the native standalone binary to `dist/rawback`           |
 | `bun run build:all`                                      | Cross-compile every release target (needs GoReleaser 2.17)           |
 | `bun test`                                               | Full suite                                                           |
 | `bun test test/cli.test.ts`                              | One file — use this while iterating                                  |
@@ -46,7 +46,7 @@ cannot run, report exactly which command was skipped and why.
 
 ## Project snapshot
 
-- Runtime and package manager: Bun 1.4.0.
+- Runtime and package manager: Bun 1.5.0.
 - Language: strict TypeScript using ESM and explicit `.ts` imports.
 - CLI parser: Yargs; executable entry point: `src/index.ts`.
 - Shared application kernel: `@rawback/sdk` (Node-compatible ESM).

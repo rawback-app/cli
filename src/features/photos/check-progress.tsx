@@ -62,9 +62,9 @@ export function PhotoCheckProgressView({
   const label =
     progress.stage === 'scanning'
       ? progress.completed > 0
-        ? `Scanning files — ${progress.completed.toLocaleString()} scanned`
+        ? `Scanning files — ${progress.completed.toLocaleString('en-US')} scanned`
         : 'Scanning files…'
-      : `${progress.stage === 'metadata' ? 'Reading photo metadata' : 'Checking Rawback'} — ${progress.completed.toLocaleString()} of ${(total ?? 0).toLocaleString()} (${value ?? 0}%)`
+      : `${progress.stage === 'metadata' ? 'Reading photo metadata' : 'Checking Rawback'} — ${progress.completed.toLocaleString('en-US')} of ${(total ?? 0).toLocaleString('en-US')} (${value ?? 0}%)`
 
   return (
     <Box flexDirection="column">

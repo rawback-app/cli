@@ -83,7 +83,7 @@ Windows binaries are not currently Authenticode-signed.
 
 ### Build from source
 
-[Bun 1.4.0](https://bun.sh/) is required:
+[Bun 1.5.0](https://bun.sh/) is required:
 
 ```bash
 git clone https://github.com/rawback-app/cli.git
