@@ -43,19 +43,30 @@ async function createFixture(options: { validChecksum: boolean }) {
     await chmod(exiftool, 0o755)
   }
 
+  // Git for Windows tar treats a drive-letter path as a remote host and exits
+  // 128. Archive from the fixture directory with a relative name instead.
   const archiveResult =
     process.platform === 'win32'
-      ? Bun.spawnSync([
-          'tar',
-          '-a',
-          '-cf',
-          archivePath,
-          '-C',
-          payloadDirectory,
-          binaryName,
-          'exiftool',
-        ])
+      ? Bun.spawnSync(
+          [
+            'tar',
+            '--force-local',
+            '-a',
+            '-cf',
+            archiveName,
+            '-C',
+            'payload',
+            binaryName,
+            'exiftool',
+          ],
+          { cwd: root },
+        )
       : Bun.spawnSync(['tar', '-czf', archivePath, '-C', payloadDirectory, binaryName, 'exiftool'])
+  if (archiveResult.exitCode !== 0) {
+    throw new Error(
+      `tar failed with ${String(archiveResult.exitCode)}: ${archiveResult.stderr.toString()}`,
+    )
+  }
   expect(archiveResult.exitCode).toBe(0)
 
   const hasher = new Bun.CryptoHasher('sha256')
