@@ -6,9 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "bun run src/index.ts",
-    "build": "bun compile --minify --trim --format=esm --external cpu-features --outfile dist/rawback src/index.ts",
+    "build": "bun run scripts/compile-aot.ts --outfile dist/rawback",
     "build:windows-arm64": "bun run scripts/build-windows-arm64.ts",
-    "build:all": "goreleaser build --snapshot --clean",
+    "build:all": "bun run scripts/compile-aot.ts && goreleaser release --snapshot --clean --skip=publish",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "lint": "oxlint src test",

@@ -20,7 +20,7 @@ scripts and a Homebrew cask — **not** published to npm.
 | `bun run check`                                          | **The gate.** typecheck → test → lint → names → format:check → build |
 | `bun run dev`                                            | Run from source (`bun run src/index.ts`)                             |
 | `bun run build`                                          | AOT-compile the native standalone binary to `dist/rawback`           |
-| `bun run build:all`                                      | Cross-compile every release target (needs GoReleaser 2.17)           |
+| `bun run build:all`                                      | AOT-compile this platform and package staged release binaries        |
 | `bun test`                                               | Full suite                                                           |
 | `bun test test/cli.test.ts`                              | One file — use this while iterating                                  |
 | `bun run typecheck` / `lint` / `format` / `format:check` | Individual steps                                                     |

@@ -65,6 +65,9 @@ jobs:
   native-smoke:
     name: Native smoke (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -80,6 +83,12 @@ jobs:
             arch: x64
           - name: macOS arm64
             runner: macos-15
+            arch: arm64
+          - name: Windows x86-64
+            runner: windows-latest
+            arch: x64
+          - name: Windows arm64
+            runner: windows-11-arm
             arch: arm64
 
     steps:
@@ -106,5 +115,7 @@ jobs:
 
       - name: Smoke test standalone binary
         run: |
-          ./dist/rawback --help
-          test "$(./dist/rawback --version)" = "$(bun -p 'require("./package.json").version')"
+          binary=./dist/rawback
+          if [ -f ./dist/rawback.exe ]; then binary=./dist/rawback.exe; fi
+          "$binary" --help
+          test "$("$binary" --version)" = "$(bun -p 'require("./package.json").version')"

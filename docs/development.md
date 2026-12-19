@@ -61,12 +61,11 @@ through `await import(...)` on the path that runs a command.
 `test/startup.test.ts` runs those paths with a preload that throws when the SDK
 loads, so a static import added on the way fails the suite.
 
-A native `bun run build` uses `bun compile` (ahead-of-time machine code, ESM,
-because the entry point uses top-level await). That executable starts faster
-and uses less memory than the JIT, and `--trim` drops unused runtime APIs.
-AOT cannot cross-compile, so GoReleaser and the Windows arm64 script still
-emit a JIT executable with `--bytecode --trim`. Bytecode is tied to the Bun
-version that built it, so release binaries are rebuilt with every release.
+`bun run build` uses `bun compile` (ahead-of-time machine code, ESM, because
+the entry point uses top-level await). That executable starts faster and uses
+less memory than the JIT, and `--trim` drops unused runtime APIs. AOT cannot
+cross-compile, so release CI compiles each target on a matching native runner
+and GoReleaser only packages those binaries.
 
 ## Camera client
 
@@ -189,15 +188,17 @@ throws `JsonResponseError`.
 ## Releases
 
 Pushes to `main` update the Release Please PR. Merging that PR creates a version
-tag; the release workflow validates the commit and uses GoReleaser's Bun builder
-to cross-compile JIT executables (`--bytecode --trim`) for Linux, macOS, and
-Windows archives for x86-64 and arm64 plus `checksums.txt`. Native
-`bun run build` is the AOT path; AOT cannot emit another platform's binary.
-Run the same cross-build locally with:
+tag; the release workflow validates the commit, compiles an AOT binary on a
+native runner for each of the six release targets, then uses GoReleaser to
+package Linux, macOS, and Windows archives plus `checksums.txt`. AOT cannot
+emit another platform's binary, so a local `bun run build:all` compiles only
+the current platform and then packages whatever AOT binaries are already
+staged under `.release-artifacts/aot/`. Full multi-platform snapshots run in
+CI.
 
 ```bash
+bun run build
 bun run build:all
-goreleaser release --snapshot --clean
 ```
 
 Snapshot releases do not apply our Developer ID signature or submit to Apple,
@@ -205,16 +206,18 @@ and never update Homebrew. Production releases sign and notarize both macOS CLI
 binaries and the bundled `ffmpeg` and `ffprobe` for x64 and arm64, then publish
 `Casks/rawback.rb` to `rawback-app/homebrew-tap`.
 
-GoReleaser's built-in notarization covers the CLI build artifacts, but not files
-added through `archives.files`. After staging, `scripts/sign-video-tools.ts`
-signs and notarizes those four macOS helpers in place using
-[Quill](https://github.com/anchore/quill). The release workflow installs Quill
-0.7.1 with a pinned SHA-256 checksum. It reuses the existing `MACOS_*` secrets
-through environment variables; no credentials are passed as command arguments.
-Each submission waits for Apple's result, with a 20-minute process timeout.
-Missing helpers, missing credentials, or a failed submission stop the release
-before packaging and checksum generation. Snapshot builds skip this hook's
-signing work and do not require Quill or signing credentials.
+The CLI binaries are staged AOT executables, so GoReleaser does not build or
+notarize them. After staging, `scripts/sign-cli-binaries.ts` and
+`scripts/sign-video-tools.ts` sign and notarize the two macOS CLI binaries and
+the four macOS helpers in place using [Quill](https://github.com/anchore/quill).
+The release workflow installs Quill 0.7.1 with a pinned SHA-256 checksum. It
+reuses the existing `MACOS_*` secrets through environment variables; no
+credentials are passed as command arguments. Each submission waits for Apple's
+result, with a 20-minute process timeout. Missing binaries, missing credentials,
+or a failed submission stop the release before packaging and checksum
+generation. Snapshot builds skip this signing work and do not require Quill or
+signing credentials. `scripts/publish-homebrew-cask.ts` then writes the cask
+from `checksums.txt` and, on a production release, pushes it to the tap.
 
 For a production release run locally, install Quill 0.7.1 on `PATH` alongside
 GoReleaser and supply the same release secrets. To verify a published macOS
