@@ -7,58 +7,106 @@ before:
   hooks:
     - bun run scripts/stage-exiftool.ts
     - bun run scripts/stage-ffmpeg.ts
-    # Archive extras are not covered by notarize.macos.ids below.
+    # Archive extras are not covered by a GoReleaser build id: the CLI
+    # binaries are native AOT executables staged under .release-artifacts/aot.
+    - bun run scripts/sign-cli-binaries.ts --snapshot={{ .IsSnapshot }}
     - bun run scripts/sign-video-tools.ts --snapshot={{ .IsSnapshot }}
     - bun run scripts/build-windows-arm64.ts
 
+# bun compile (AOT) only builds for the host platform, so CI compiles each
+# release binary on a matching native runner and GoReleaser only packages.
 builds:
   - id: rawback
-    builder: bun
-    binary: rawback
-    main: ./src/index.ts
-    targets:
-      - linux-x64-baseline
-      - linux-arm64
-      - darwin-x64-baseline
-      - darwin-arm64
-      - windows-x64-baseline
-    flags:
-      - --compile
-      - --minify
-      # Precompiled bytecode: the binary skips parsing its bundle at every
-      # start, which is most of `rawback --version`'s time. ESM because the
-      # entry point uses top-level await.
-      - --bytecode
-      - --format=esm
-      - --external
-      - cpu-features
+    skip: true
 
 archives:
-  - id: rawback
-    ids:
-      - rawback
+  - id: linux-x64
+    meta: true
     formats:
       - tar.gz
-    name_template: >-
-      {{ .ProjectName }}_
-      {{- title .Os }}_
-      {{- if eq .Arch "amd64" }}x86_64
-      {{- else }}{{ .Arch }}{{ end }}
-    format_overrides:
-      - goos: windows
-        formats:
-          - zip
+    name_template: rawback_Linux_x86_64
     files:
       - README.md
       - LICENSE*
-      - src: .release-artifacts/exiftool/{{ .Os }}/**/*
+      - src: .release-artifacts/aot/linux/x64/rawback
+        dst: rawback
+        info:
+          mode: 0755
+      - src: .release-artifacts/exiftool/linux/**/*
         dst: exiftool
-      - src: .release-artifacts/exiftool/{{ .Os }}/exiftool*
+      - src: .release-artifacts/exiftool/linux/exiftool*
         dst: exiftool
-      # ffmpeg and ffprobe probe a video, cut its poster frame and split its
-      # audio before upload. Unlike exiftool these are per-architecture, so the
-      # staging directory nests arch under {{ .Os }}.
-      - src: .release-artifacts/ffmpeg/{{ .Os }}/{{ if eq .Arch "amd64" }}x64{{ else }}{{ .Arch }}{{ end }}/*
+      - src: .release-artifacts/ffmpeg/linux/x64/*
+        dst: ffmpeg
+  - id: linux-arm64
+    meta: true
+    formats:
+      - tar.gz
+    name_template: rawback_Linux_arm64
+    files:
+      - README.md
+      - LICENSE*
+      - src: .release-artifacts/aot/linux/arm64/rawback
+        dst: rawback
+        info:
+          mode: 0755
+      - src: .release-artifacts/exiftool/linux/**/*
+        dst: exiftool
+      - src: .release-artifacts/exiftool/linux/exiftool*
+        dst: exiftool
+      - src: .release-artifacts/ffmpeg/linux/arm64/*
+        dst: ffmpeg
+  - id: darwin-x64
+    meta: true
+    formats:
+      - tar.gz
+    name_template: rawback_Darwin_x86_64
+    files:
+      - README.md
+      - LICENSE*
+      - src: .release-artifacts/aot/darwin/x64/rawback
+        dst: rawback
+        info:
+          mode: 0755
+      - src: .release-artifacts/exiftool/darwin/**/*
+        dst: exiftool
+      - src: .release-artifacts/exiftool/darwin/exiftool*
+        dst: exiftool
+      - src: .release-artifacts/ffmpeg/darwin/x64/*
+        dst: ffmpeg
+  - id: darwin-arm64
+    meta: true
+    formats:
+      - tar.gz
+    name_template: rawback_Darwin_arm64
+    files:
+      - README.md
+      - LICENSE*
+      - src: .release-artifacts/aot/darwin/arm64/rawback
+        dst: rawback
+        info:
+          mode: 0755
+      - src: .release-artifacts/exiftool/darwin/**/*
+        dst: exiftool
+      - src: .release-artifacts/exiftool/darwin/exiftool*
+        dst: exiftool
+      - src: .release-artifacts/ffmpeg/darwin/arm64/*
+        dst: ffmpeg
+  - id: windows-x64
+    meta: true
+    formats:
+      - zip
+    name_template: rawback_Windows_x86_64
+    files:
+      - README.md
+      - LICENSE*
+      - src: .release-artifacts/aot/windows/x64/rawback.exe
+        dst: rawback.exe
+      - src: .release-artifacts/exiftool/windows/**/*
+        dst: exiftool
+      - src: .release-artifacts/exiftool/windows/exiftool*
+        dst: exiftool
+      - src: .release-artifacts/ffmpeg/windows/x64/*
         dst: ffmpeg
 
 checksum:
@@ -100,41 +148,3 @@ release:
     brew install --cask rawback-app/tap/rawback
     ```
   name_template: 'v{{ .Version }}'
-
-notarize:
-  macos:
-    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
-      ids:
-        - rawback
-      sign:
-        certificate: '{{ .Env.MACOS_SIGN_P12 }}'
-        password: '{{ .Env.MACOS_SIGN_PASSWORD }}'
-      notarize:
-        issuer_id: '{{ .Env.MACOS_NOTARY_ISSUER_ID }}'
-        key_id: '{{ .Env.MACOS_NOTARY_KEY_ID }}'
-        key: '{{ .Env.MACOS_NOTARY_KEY }}'
-        wait: true
-
-homebrew_casks:
-  - name: rawback
-    ids:
-      - rawback
-    binaries:
-      - rawback
-    repository:
-      owner: rawback-app
-      name: homebrew-tap
-      token: '{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}'
-    directory: Casks
-    homepage: 'https://rawback.app'
-    description: 'Rawback CLI for managing photo libraries and uploads'
-    skip_upload: auto
-    commit_author:
-      name: github-actions[bot]
-      email: 41898282+github-actions[bot]@users.noreply.github.com
-    caveats: |
-      Authenticate after installation:
-        rawback auth
-
-      View available commands with:
-        rawback --help

@@ -10,10 +10,11 @@ permissions:
   pull-requests: write
 
 jobs:
-  release:
+  release-please:
     runs-on: wisprun
-    timeout-minutes: 45
-
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - name: Create or update release PR
         id: release
@@ -23,30 +24,117 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+  aot:
+    name: AOT (${{ matrix.name }})
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86-64
+            runner: wisprun
+            os: linux
+            arch: x64
+            binary: rawback
+          - name: Linux arm64
+            runner: ubuntu-24.04-arm
+            os: linux
+            arch: arm64
+            binary: rawback
+          - name: macOS x86-64
+            runner: macos-15-intel
+            os: darwin
+            arch: x64
+            binary: rawback
+          - name: macOS arm64
+            runner: macos-15
+            os: darwin
+            arch: arm64
+            binary: rawback
+          - name: Windows x86-64
+            runner: windows-latest
+            os: windows
+            arch: x64
+            binary: rawback.exe
+          - name: Windows arm64
+            runner: windows-11-arm
+            os: windows
+            arch: arm64
+            binary: rawback.exe
+    steps:
       - name: Checkout release commit
-        if: ${{ steps.release.outputs.release_created }}
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ steps.release.outputs.tag_name }}
+          ref: ${{ needs.release-please.outputs.tag_name }}
 
       - name: Setup Bun
-        if: ${{ steps.release.outputs.release_created }}
         uses: oven-sh/setup-bun@v2
         with:
           no-cache: true
-          bun-version: 1.4.0
+          bun-version: 1.5.0
 
       - name: Install dependencies
-        if: ${{ steps.release.outputs.release_created }}
         run: bun install --frozen-lockfile
 
       - name: Test release commit
-        if: ${{ steps.release.outputs.release_created }}
         run: bun run check
 
+      - name: Compile native AOT binary
+        run: bun run scripts/compile-aot.ts
+
+      - name: Upload AOT binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: aot-${{ matrix.os }}-${{ matrix.arch }}
+          path: .release-artifacts/aot/${{ matrix.os }}/${{ matrix.arch }}/${{ matrix.binary }}
+          if-no-files-found: error
+
+  publish:
+    needs: [release-please, aot]
+    if: ${{ needs.release-please.outputs.release_created }}
+    runs-on: wisprun
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.release-please.outputs.tag_name }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          no-cache: true
+          bun-version: 1.5.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Download AOT binaries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: aot-*
+          path: .release-artifacts/aot-downloads
+          merge-multiple: false
+
+      - name: Stage AOT binaries
+        run: |
+          mkdir -p .release-artifacts/aot/linux/x64 .release-artifacts/aot/linux/arm64 \
+            .release-artifacts/aot/darwin/x64 .release-artifacts/aot/darwin/arm64 \
+            .release-artifacts/aot/windows/x64 .release-artifacts/aot/windows/arm64
+          cp .release-artifacts/aot-downloads/aot-linux-x64/rawback .release-artifacts/aot/linux/x64/rawback
+          cp .release-artifacts/aot-downloads/aot-linux-arm64/rawback .release-artifacts/aot/linux/arm64/rawback
+          cp .release-artifacts/aot-downloads/aot-darwin-x64/rawback .release-artifacts/aot/darwin/x64/rawback
+          cp .release-artifacts/aot-downloads/aot-darwin-arm64/rawback .release-artifacts/aot/darwin/arm64/rawback
+          cp .release-artifacts/aot-downloads/aot-windows-x64/rawback.exe .release-artifacts/aot/windows/x64/rawback.exe
+          cp .release-artifacts/aot-downloads/aot-windows-arm64/rawback.exe .release-artifacts/aot/windows/arm64/rawback.exe
+          chmod +x .release-artifacts/aot/linux/*/rawback .release-artifacts/aot/darwin/*/rawback
+
       - name: Verify release secrets
-        if: ${{ steps.release.outputs.release_created }}
         env:
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
           MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
@@ -72,7 +160,6 @@ jobs:
           exit "$missing"
 
       - name: Install pinned macOS sidecar signer
-        if: ${{ steps.release.outputs.release_created }}
         run: |
           quill_dir="$RUNNER_TEMP/rawback-quill"
           mkdir -p "$quill_dir"
@@ -85,7 +172,6 @@ jobs:
           echo "$quill_dir" >> "$GITHUB_PATH"
 
       - name: Publish standalone binaries
-        if: ${{ steps.release.outputs.release_created }}
         uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
@@ -95,9 +181,13 @@ jobs:
           args: release --clean --timeout 30m
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
           MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
           MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
           MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
           MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
           MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+
+      - name: Publish Homebrew cask
+        env:
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+        run: bun run scripts/publish-homebrew-cask.ts --publish

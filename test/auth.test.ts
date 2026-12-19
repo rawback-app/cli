@@ -408,7 +408,7 @@ describe('auth commands', () => {
     const paths = await temporaryPaths()
     let requests = 0
 
-    expect(
+    await expect(
       runAuth(
         { force: true },
         {
@@ -500,7 +500,7 @@ describe('auth commands', () => {
     const oldCredentials = { token: 'old-token', refreshToken: 'old-refresh' }
     await writeCredentials(oldCredentials, paths.credentialsPath)
 
-    expect(
+    await expect(
       runAuth(
         { force: true },
         {
@@ -583,7 +583,7 @@ describe('auth commands', () => {
 
   test('does not retry a final polling error', async () => {
     const paths = await temporaryPaths()
-    expect(
+    await expect(
       runAuth(
         { force: true },
         {
@@ -633,18 +633,18 @@ describe('auth commands', () => {
 
   test('reports missing, malformed, and expired authentication', async () => {
     const missingPaths = await temporaryPaths()
-    expect(runAuthStatus(missingPaths)).rejects.toThrow('Not authenticated')
+    await expect(runAuthStatus(missingPaths)).rejects.toThrow('Not authenticated')
 
     const malformedPaths = await temporaryPaths()
     await Bun.write(malformedPaths.credentialsPath, 'not json')
-    expect(runAuthStatus(malformedPaths)).rejects.toThrow('rawback auth --force')
+    await expect(runAuthStatus(malformedPaths)).rejects.toThrow('rawback auth --force')
 
     const expiredPaths = await temporaryPaths()
     await writeCredentials(
       { token: 'expired-token', refreshToken: 'expired-refresh' },
       expiredPaths.credentialsPath,
     )
-    expect(
+    await expect(
       runAuthStatus({
         ...expiredPaths,
         fetch: createFetch((url) => {

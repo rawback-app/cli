@@ -6,9 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "bun run src/index.ts",
-    "build": "bun build --compile --minify --bytecode --format=esm --external cpu-features --outfile dist/rawback src/index.ts",
+    "build": "bun run scripts/compile-aot.ts --outfile dist/rawback",
     "build:windows-arm64": "bun run scripts/build-windows-arm64.ts",
-    "build:all": "goreleaser build --snapshot --clean",
+    "build:all": "bun run scripts/compile-aot.ts && goreleaser release --snapshot --clean --skip=publish",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "lint": "oxlint src test",
@@ -42,5 +42,5 @@
     "exiftool-vendored.exe": "13.59.0",
     "exiftool-vendored.pl": "13.59.0"
   },
-  "packageManager": "bun@1.4.0"
+  "packageManager": "bun@1.5.0"
 }

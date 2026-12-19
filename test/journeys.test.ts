@@ -714,7 +714,7 @@ describe('journey article commands', () => {
       },
     )
 
-    expect(runArticleView({ journeyId: 7 }, dependencies)).rejects.toThrow(
+    await expect(runArticleView({ journeyId: 7 }, dependencies)).rejects.toThrow(
       'rawback journey article edit 7',
     )
     hasArticle = true

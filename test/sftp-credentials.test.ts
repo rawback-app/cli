@@ -190,10 +190,10 @@ describe('SFTP credential commands', () => {
       { prompts: unexpectedPrompts() },
     )
 
-    expect(runSftpCredentialAdd({ name: '   ' }, dependencies)).rejects.toThrow(
+    await expect(runSftpCredentialAdd({ name: '   ' }, dependencies)).rejects.toThrow(
       'Credential name is required',
     )
-    expect(runSftpCredentialAdd({ name: 'x'.repeat(51) }, dependencies)).rejects.toThrow(
+    await expect(runSftpCredentialAdd({ name: 'x'.repeat(51) }, dependencies)).rejects.toThrow(
       'at most 50 characters',
     )
     expect(requests).toBe(0)
@@ -304,12 +304,12 @@ describe('SFTP credential commands', () => {
       { prompts: unexpectedPrompts() },
     )
 
-    expect(runSftpCredentialDelete({ force: true, id: 0 }, dependencies)).rejects.toThrow(
+    await expect(runSftpCredentialDelete({ force: true, id: 0 }, dependencies)).rejects.toThrow(
       'positive integer',
     )
     expect(requests).toBe(0)
 
-    expect(runSftpCredentialDelete({ id: 99 }, dependencies)).rejects.toThrow(
+    await expect(runSftpCredentialDelete({ id: 99 }, dependencies)).rejects.toThrow(
       'SFTP credential 99 not found',
     )
     expect(requests).toBe(1)
@@ -326,7 +326,7 @@ describe('SFTP credential commands', () => {
       }),
     )
 
-    expect(runSftpCredentialDelete({ id: 4 }, dependencies)).rejects.toThrow(
+    await expect(runSftpCredentialDelete({ id: 4 }, dependencies)).rejects.toThrow(
       'requires an interactive terminal unless --force',
     )
   })
@@ -335,13 +335,13 @@ describe('SFTP credential commands', () => {
     const listDependencies = await temporaryDependencies(() =>
       Response.json({ data: null, errors: [{ message: 'not authorized' }] }),
     )
-    expect(runSftpCredentialList({}, listDependencies)).rejects.toThrow('not authorized')
+    await expect(runSftpCredentialList({}, listDependencies)).rejects.toThrow('not authorized')
 
     const deleteDependencies = await temporaryDependencies(() =>
       Response.json({ data: { deleteSFTPCredential: false } }),
     )
-    expect(runSftpCredentialDelete({ force: true, id: 5 }, deleteDependencies)).rejects.toThrow(
-      'did not confirm deletion',
-    )
+    await expect(
+      runSftpCredentialDelete({ force: true, id: 5 }, deleteDependencies),
+    ).rejects.toThrow('did not confirm deletion')
   })
 })

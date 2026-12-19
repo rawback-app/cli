@@ -191,7 +191,7 @@ describe('credential session', () => {
       }),
     })
 
-    expect(client.http.requestJson('/api/private')).rejects.toMatchObject({
+    await expect(client.http.requestJson('/api/private')).rejects.toMatchObject({
       message: 'token has expired',
       status: 401,
     })

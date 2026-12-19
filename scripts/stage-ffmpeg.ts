@@ -643,12 +643,11 @@ async function stage(target: Target, staging: Staging): Promise<void> {
           ? `${label}: reused the kept copy of ${fetched.url} (${megabytes}MB, sha256 ${fetched.digest})`
           : `${label}: fetched ${fetched.url} (${megabytes}MB in ${seconds.toFixed(1)}s, sha256 ${fetched.digest})`,
       )
-      await run(
-        step.kind === 'zip'
-          ? ['unzip', '-q', '-o', fetched.path, '-d', unpacked]
-          : ['tar', '-xf', fetched.path],
-        unpacked,
-      )
+      if (step.kind === 'zip') {
+        await new Bun.Archive(Bun.file(fetched.path)).extract(unpacked)
+      } else {
+        await run(['tar', '-xf', fetched.path], unpacked)
+      }
       if (!fetched.cached) {
         await rm(fetched.path, { force: true })
       }
