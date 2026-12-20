@@ -72,7 +72,7 @@ describe('credentials', () => {
     await writeCredentials({ token: 'old', refreshToken: 'old-refresh' }, path)
     await Bun.write(path, 'not json')
 
-    expect(readCredentials(path)).rejects.toBeInstanceOf(CredentialsError)
+    await expect(readCredentials(path)).rejects.toBeInstanceOf(CredentialsError)
   })
 
   test('reports missing credential fields', async () => {
@@ -80,7 +80,7 @@ describe('credentials', () => {
     await writeCredentials({ token: 'old', refreshToken: 'old-refresh' }, path)
     await Bun.write(path, JSON.stringify({ token: 'only-access' }))
 
-    expect(readCredentials(path)).rejects.toThrow('token and refreshToken')
+    await expect(readCredentials(path)).rejects.toThrow('token and refreshToken')
   })
 
   test('deletes credentials idempotently', async () => {

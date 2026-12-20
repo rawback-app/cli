@@ -83,7 +83,7 @@ Windows binaries are not currently Authenticode-signed.
 
 ### Build from source
 
-[Bun 1.4.0](https://bun.sh/) is required:
+[Bun 1.5.0](https://bun.sh/) is required:
 
 ```bash
 git clone https://github.com/rawback-app/cli.git
@@ -96,7 +96,10 @@ bun run build
 Move `dist/rawback` somewhere on your `PATH` if you want to run it outside the
 repository.
 
-To cross-compile every release target locally, install GoReleaser 2.17 and run:
+Release archives are AOT-compiled on a native runner for each operating system
+and CPU. A local `bun run build` produces the AOT binary for this machine.
+Packaging every release target needs those native binaries staged under
+`.release-artifacts/aot/`, then GoReleaser 2.17:
 
 ```bash
 bun run build:all
@@ -538,9 +541,10 @@ architecture, SDK integration, testing, and release notes are in
 
 [Release Please](https://github.com/googleapis/release-please) derives versions
 and changelogs from Conventional Commits. Merging its release PR triggers
-GoReleaser, which builds all six platform archives, signs and notarizes the
-macOS binaries, publishes the Homebrew Cask, and includes a `checksums.txt`
-file with each GitHub Release.
+native AOT compiles for all six platforms, then GoReleaser packages the
+archives, the release workflow signs and notarizes the macOS binaries,
+publishes the Homebrew Cask, and includes a `checksums.txt` file with each
+GitHub Release.
 
 ## Article languages
 

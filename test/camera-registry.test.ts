@@ -333,7 +333,7 @@ describe('parseArgs', () => {
     expect(() => parseArgs(style, ['style=standard', 'params={oops'])).toThrow(/must be JSON/)
   })
 
-  test('picture-style parameters reject a key the library would drop', () => {
+  test('picture-style parameters reject a key the library would drop', async () => {
     const style = byId('shooting.setPictureStyleDetail')
     const session = { client: { shooting: { setPictureStyleDetail: async () => undefined } } }
     const run = (params: Record<string, unknown>) =>
@@ -343,7 +343,7 @@ describe('parseArgs', () => {
     expect(() => run({ sharpnes: 4 })).toThrow(/not a picture-style parameter.*sharpnessStrength/)
     expect(() => run({ contrast: 'high' })).toThrow(/params\.contrast must be a number/)
     expect(() => run({ filter: 2 })).toThrow(/params\.filter must be a string/)
-    expect(run({ sharpnessStrength: 4, filter: 'yellow' })).resolves.toBeUndefined()
+    await expect(run({ sharpnessStrength: 4, filter: 'yellow' })).resolves.toBeUndefined()
   })
 
   test('object-valued settings check their members before the camera sees them', () => {
