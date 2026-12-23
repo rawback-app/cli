@@ -3,12 +3,15 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { renderToString } from 'ink'
+import { createElement } from 'react'
 import { encode } from 'uqr'
 
 import { describeSystem } from '../src/auth-qr.ts'
 import { type AuthCommandDependencies, runAuth } from '../src/auth.ts'
 import { readCredentials } from '../src/credentials.ts'
 import { qrCells } from '../src/features/auth/qr-code.ts'
+import { bigNumber, QrScreenView } from '../src/features/auth/qr-screen.tsx'
 
 const directories: string[] = []
 
@@ -18,7 +21,8 @@ afterEach(async () => {
   )
 })
 
-type Answer = Record<string, unknown> | { httpStatus: number; reason: string }
+type Refusal = { httpStatus: number; reason: string; retryAfter?: number }
+type Answer = Record<string, unknown> | Refusal
 
 const scanned = {
   status: 'scanned',
@@ -33,8 +37,18 @@ const approved = {
   refreshToken: 'refresh-token',
 }
 
+function refuse({ httpStatus, reason, retryAfter }: Refusal): Response {
+  return Response.json(
+    { code: httpStatus, data: null, msg: 'refused', reason },
+    {
+      status: httpStatus,
+      ...(retryAfter === undefined ? {} : { headers: { 'retry-after': String(retryAfter) } }),
+    },
+  )
+}
+
 /** Plays the server: each code's answers in turn, repeating the last. */
-async function harness(codes: Answer[][]) {
+async function harness(codes: Answer[][], refusedCodes: Refusal[] = []) {
   const directory = await mkdtemp(join(tmpdir(), 'rawback-auth-qr-'))
   directories.push(directory)
   const stdout: string[] = []
@@ -48,6 +62,8 @@ async function harness(codes: Answer[][]) {
     const { pathname } = new URL(input.toString())
     bodies.push(JSON.parse(String(init?.body)))
     if (pathname === '/api/v1/auth/qr/sessions') {
+      const refusal = refusedCodes.shift()
+      if (refusal) return refuse(refusal)
       code += 1
       asked = 0
       return Response.json(
@@ -70,11 +86,7 @@ async function harness(codes: Answer[][]) {
     const answer = answers[Math.min(asked, answers.length - 1)] ?? {}
     asked += 1
     if ('httpStatus' in answer) {
-      const status = Number(answer.httpStatus)
-      return Response.json(
-        { code: status, data: null, msg: 'refused', reason: answer.reason },
-        { status },
-      )
+      return refuse(answer as Refusal)
     }
     return Response.json({ code: 200, data: answer, msg: '' })
   }) as typeof globalThis.fetch
@@ -99,6 +111,7 @@ async function harness(codes: Answer[][]) {
     run: () => runAuth({ force: true, qrcode: true }, dependencies),
     credentials: () => readCredentials(dependencies.credentialsPath as string),
     codes: () => code + 1,
+    seconds: () => clock / 1_000,
     stdout,
     bodies,
   }
@@ -158,6 +171,66 @@ describe('rawback auth --qrcode', () => {
     const refused = await harness([[scanned, { httpStatus: 403, reason: 'account_suspended' }]])
     await expect(refused.run()).rejects.toThrow('refused')
   })
+
+  test('waits as long as the server asks when it is told to slow down', async () => {
+    const slowed = await harness([
+      [{ httpStatus: 429, reason: 'qr_login_rate_limited', retryAfter: 5 }, scanned, approved],
+    ])
+    await slowed.run()
+    expect(await slowed.credentials()).not.toBeNull()
+    // Three polls two seconds apart, and the five it was asked to wait.
+    expect(slowed.seconds()).toBe(11)
+  })
+
+  test('asks again for a code that could not be made, up to three times', async () => {
+    const busy = { httpStatus: 502, reason: 'bad_gateway' }
+    const recovered = await harness([[scanned, approved]], [busy, busy])
+    await recovered.run()
+    expect(await recovered.credentials()).not.toBeNull()
+
+    const down = await harness([[scanned, approved]], [busy, busy, busy])
+    await expect(down.run()).rejects.toThrow('refused')
+    expect(down.codes()).toBe(0)
+  })
+
+  test('says so at once when an answer makes no sense', async () => {
+    const lost = await harness([[scanned, { status: 'approved' }, approved]])
+    await expect(lost.run()).rejects.toThrow('did not contain valid user information')
+    expect(lost.seconds()).toBe(4)
+
+    const odd = await harness([[{ ...scanned, matchCode: 'A7' }]])
+    await expect(odd.run()).rejects.toThrow('The QR code sign-in response was invalid')
+  })
+
+  test('never swaps a scanned code for another one', async () => {
+    const server = await harness([[scanned, { status: 'pending' }]])
+    await expect(server.run()).rejects.toThrow("The phone didn't answer in time.")
+    expect(server.codes()).toBe(1)
+  })
+
+  test('keeps the time left when a scan does not say how much there is', async () => {
+    const { expiresInSeconds: _, ...untimed } = scanned
+    const server = await harness([[untimed, { httpStatus: 503, reason: 'down' }, approved]])
+    await server.run()
+    expect(await server.credentials()).not.toBeNull()
+  })
+
+  test('prints the names a phone chose as plain words on one line', async () => {
+    const server = await harness([
+      [
+        {
+          ...scanned,
+          scannedBy: { name: 'Ada\u001b[2J\nSigned in\u202e', device: `iPhone${'x'.repeat(90)}` },
+        },
+        approved,
+      ],
+    ])
+    await server.run()
+    const line = server.stdout.find((text) => text.includes('Scanned by')) ?? ''
+    expect(line).toContain("Scanned by Ada [2J Signed in's iPhone")
+    expect(line).not.toMatch(/[\u001b\u202e]/)
+    expect(line.length).toBeLessThan(110)
+  })
 })
 
 test('names the computer for the phone', () => {
@@ -192,4 +265,45 @@ test('draws the whole code in half blocks, clear of the mark', () => {
     }
   }
   expect(changed).toBeGreaterThan(0)
+})
+
+describe('the QR code screen', () => {
+  const url = 'https://rawback.app/qr/7Kq2mXv9RbTz4LwEc8Hd'
+  const draw = (columns: number, rows: number) =>
+    renderToString(
+      createElement(QrScreenView, {
+        state: { phase: 'code', url, cells: qrCells(url), endsAt: 102_000 },
+        frame: 0,
+        columns,
+        rows,
+        now: 0,
+      }),
+      { columns },
+    )
+
+  test('puts the steps beside the code, under it, or shows the link', () => {
+    expect(draw(71, 20)).toContain('Point it at this code')
+    expect(draw(70, 26)).toContain('to Profile and tap Scan.')
+    expect(draw(37, 26)).toContain('1:42')
+    for (const [columns, rows] of [
+      [71, 19],
+      [70, 25],
+      [36, 40],
+    ] as const) {
+      const small = draw(columns, rows)
+      expect(small).toContain('This terminal is too small')
+      expect(small.replace(/\s/g, '')).toContain(url)
+    }
+  })
+
+  test('draws every digit of the number', () => {
+    expect(bigNumber('47')).toEqual([
+      '██  ██  ██████',
+      '██  ██      ██',
+      '██████      ██',
+      '    ██      ██',
+      '    ██      ██',
+    ])
+    for (const digit of '0123456789') expect(bigNumber(digit).join('')).toContain('██')
+  })
 })

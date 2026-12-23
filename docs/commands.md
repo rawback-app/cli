@@ -96,9 +96,10 @@ Scan the code with the Rawback app (Profile, then Scan) or the phone's own
 camera. The terminal then shows a two-digit number. Approve on the phone only if
 it shows the same one. A code lasts two minutes and is replaced by itself; after
 five codes nobody scanned, or if the phone declines, the command exits with an
-error and existing credentials stay as they were. The code needs 37 columns and
-20 rows. In a smaller terminal, or when the output is not a terminal, the
-command shows the link the code holds, to open on the phone.
+error and existing credentials stay as they were. The code needs a terminal of
+71 columns and 20 rows, or 37 columns and 26 rows with the steps under it. In a
+smaller terminal, or when the output is not a terminal, the command shows the
+link the code holds, to open on the phone.
 
 Check the stored session and display account information:
 
