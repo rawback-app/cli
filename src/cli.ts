@@ -1056,8 +1056,13 @@ export function createProgram(version: string, output = new CommandOutput()): Ar
             describe: 'reauthenticate without checking or confirming the current session',
             type: 'boolean',
           })
+          .option('qrcode', {
+            default: false,
+            describe: 'show a QR code to scan with your phone',
+            type: 'boolean',
+          })
           .check((args) => {
-            if (args.subcommand === 'status' && args.force) {
+            if (args.subcommand === 'status' && (args.force || args.qrcode)) {
               throw new Error('rawback auth status does not accept login options')
             }
             return true
@@ -1075,6 +1080,7 @@ export function createProgram(version: string, output = new CommandOutput()): Ar
         await runCommand(() =>
           runAuth({
             force: args.force,
+            qrcode: args.qrcode,
           }),
         )
       },

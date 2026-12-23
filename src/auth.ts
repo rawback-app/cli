@@ -1,5 +1,12 @@
 import { AuthStatusDocument, type AuthStatusQuery } from '@rawback/sdk'
 
+import { signInWithQrCode } from './auth-qr.ts'
+import {
+  type ApprovedDeviceResponse,
+  isRetriablePollError,
+  parseApprovedDeviceResponse,
+  retryAfterMilliseconds,
+} from './auth-session.ts'
 import { type RawbackClient, createRawbackClient } from './client.ts'
 import { commandOutput, type ReadCommandDependencies } from './command.ts'
 import {
@@ -20,20 +27,9 @@ import {
 } from './credentials.ts'
 import { isSessionRejected } from './explain-error.ts'
 import { authStatusDocument } from './features/auth/view.ts'
-import {
-  DEFAULT_API_HOST,
-  type ApiEnvelope,
-  HttpError,
-  JsonResponseError,
-  traceIdOf,
-} from './http.ts'
+import { DEFAULT_API_HOST, type ApiEnvelope, HttpError, traceIdOf } from './http.ts'
+import type { CommandOutput } from './ui/output.tsx'
 import { browserCommand, defaultOpen } from './web.ts'
-
-interface LoginUser {
-  id: number
-  name: string
-  email: string
-}
 
 interface DeviceSessionResponse {
   sessionId: string
@@ -42,19 +38,12 @@ interface DeviceSessionResponse {
   pollIntervalSeconds: number
 }
 
-interface ApprovedDeviceResponse {
-  user: LoginUser
-  accessToken: string
-  refreshToken: string
-}
-
 type DevicePollResponse =
   | { status: 'pending' | 'denied' }
   | ({ status: 'approved' } & ApprovedDeviceResponse)
 
 const DEVICE_SESSION_CREATE_ATTEMPTS = 3
 const DEVICE_SESSION_CREATE_RETRY_DELAYS = [1_000, 2_000] as const
-const MAX_RETRY_AFTER_MILLISECONDS = 10_000
 const operatingSystem = () => process.platform
 const systemArchitecture = () => process.arch
 
@@ -74,6 +63,8 @@ export interface AuthCommandDependencies extends ReadCommandDependencies {
 
 export interface AuthCommandOptions {
   force?: boolean
+  /** Show a code to scan with a signed-in phone instead of opening the browser. */
+  qrcode?: boolean
 }
 
 type AuthUser = AuthStatusQuery['me']
@@ -219,66 +210,6 @@ function parseDevicePollResponse(value: unknown): DevicePollResponse {
   return { status: 'approved', ...approved }
 }
 
-function parseApprovedDeviceResponse(value: Record<string, unknown>): ApprovedDeviceResponse {
-  const user = value.user
-  if (
-    typeof user !== 'object' ||
-    user === null ||
-    !('id' in user) ||
-    typeof user.id !== 'number' ||
-    !('name' in user) ||
-    typeof user.name !== 'string' ||
-    !('email' in user) ||
-    typeof user.email !== 'string' ||
-    typeof value.accessToken !== 'string' ||
-    value.accessToken.length === 0 ||
-    typeof value.refreshToken !== 'string' ||
-    value.refreshToken.length === 0
-  ) {
-    throw new Error(
-      'The approved device response did not contain valid user information and tokens',
-    )
-  }
-  return {
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-    },
-    accessToken: value.accessToken,
-    refreshToken: value.refreshToken,
-  }
-}
-
-function isRetriablePollError(error: unknown): boolean {
-  if (error instanceof HttpError) {
-    return error.status >= 500
-  }
-  return !(error instanceof JsonResponseError)
-}
-
-function retryAfterMilliseconds(error: unknown, fallback: number, now: () => number): number {
-  if (!(error instanceof HttpError)) {
-    return fallback
-  }
-
-  const value = error.headers.get('retry-after')?.trim()
-  if (!value) {
-    return fallback
-  }
-
-  const seconds = Number(value)
-  if (Number.isFinite(seconds) && seconds >= 0) {
-    return Math.min(seconds * 1_000, MAX_RETRY_AFTER_MILLISECONDS)
-  }
-
-  const retryAt = Date.parse(value)
-  if (!Number.isFinite(retryAt)) {
-    return fallback
-  }
-  return Math.min(Math.max(retryAt - now(), 0), MAX_RETRY_AFTER_MILLISECONDS)
-}
-
 function exhaustedDeviceSessionError(error: unknown): Error {
   const traceID = traceIdOf(error)
   const traceSuffix = traceID ? ` Trace ID: ${traceID}.` : ''
@@ -399,6 +330,38 @@ async function pollDeviceSession(
   throw new Error("Device authorization expired. Run 'rawback auth' to try again.")
 }
 
+async function signInWithBrowser(
+  client: RawbackClient,
+  ui: CommandOutput,
+  environment: ResolvedEnvironment,
+  dependencies: AuthCommandDependencies,
+): Promise<ApprovedDeviceResponse> {
+  const session = await ui.withActivity('Creating device session…', () =>
+    createDeviceSession(client, dependencies),
+  )
+  const webHost = (environment.webHost ?? DEFAULT_WEB_HOST).replace(/\/$/, '')
+  const url = `${webHost}/auth/device/${encodeURIComponent(session.sessionId)}`
+  ui.info('Authorize this CLI session in your browser:')
+  ui.raw(url)
+
+  const [command, args] = browserCommand(dependencies.platform ?? process.platform, url)
+  try {
+    const exitCode = await (dependencies.open ?? defaultOpen)(command, args)
+    if (exitCode !== 0) {
+      ui.warning(`Could not open the browser automatically. Use the link shown above.`)
+    }
+  } catch {
+    ui.warning('Could not open the browser automatically. Use the link shown above.')
+  }
+
+  const activity = ui.startActivity('Waiting for browser authorization…')
+  try {
+    return await pollDeviceSession(client, session, dependencies)
+  } finally {
+    await activity.stop()
+  }
+}
+
 export async function runAuth(
   options: AuthCommandOptions,
   dependencies: AuthCommandDependencies = {},
@@ -431,31 +394,9 @@ export async function runAuth(
   }
 
   const client = await createClient(environment, null, dependencies)
-  const session = await ui.withActivity('Creating device session…', () =>
-    createDeviceSession(client, dependencies),
-  )
-  const webHost = (environment.webHost ?? DEFAULT_WEB_HOST).replace(/\/$/, '')
-  const url = `${webHost}/auth/device/${encodeURIComponent(session.sessionId)}`
-  ui.info('Authorize this CLI session in your browser:')
-  ui.raw(url)
-
-  const [command, args] = browserCommand(dependencies.platform ?? process.platform, url)
-  try {
-    const exitCode = await (dependencies.open ?? defaultOpen)(command, args)
-    if (exitCode !== 0) {
-      ui.warning(`Could not open the browser automatically. Use the link shown above.`)
-    }
-  } catch {
-    ui.warning('Could not open the browser automatically. Use the link shown above.')
-  }
-
-  const activity = ui.startActivity('Waiting for browser authorization…')
-  let response: ApprovedDeviceResponse
-  try {
-    response = await pollDeviceSession(client, session, dependencies)
-  } finally {
-    await activity.stop()
-  }
+  const response = options.qrcode
+    ? await signInWithQrCode(client, ui, dependencies)
+    : await signInWithBrowser(client, ui, environment, dependencies)
   await writeCredentials(
     {
       token: response.accessToken,

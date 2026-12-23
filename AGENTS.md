@@ -147,6 +147,12 @@ platform support that the release configuration does not provide.
   `isJourneyKind`. `scripts/check-album-stragglers.sh` (part of
   `bun run check`) fails on a new `album` outside its allowlist. Google Photos'
   own albums (`--album-title`, `--no-album`) keep the word.
+- `rawback auth --qrcode` (`src/auth-qr.ts`, drawn by `src/features/auth/qr-*`)
+  draws light modules as the ink, so the code still scans on a dark terminal
+  with `NO_COLOR`, and uses error correction Q because the mark covers the
+  middle. Ink wipes the whole terminal when a frame is as tall as it, so the
+  screen falls back to the link before that. The number a person compares comes
+  from the server; never print the poll token.
 - This is the one **public** Rawback repo. Keep secrets out of fixtures,
   examples and docs; `~/.rawback/` is the only place credentials belong.
 
