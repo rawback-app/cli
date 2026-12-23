@@ -113,12 +113,13 @@ describe('rawback CLI', () => {
     expect(result.exitCode).toBe(0)
     expect(result.stderr).toBe('')
     expect(result.stdout).toContain('--force')
+    expect(result.stdout).toContain('--qrcode')
     expect(result.stdout).not.toContain('--email')
     expect(result.stdout).not.toContain('--password')
   })
 
-  test('rejects login options for auth status', () => {
-    const result = runCli('auth', 'status', '--force')
+  test.each(['--force', '--qrcode'])('rejects %s for auth status', (option) => {
+    const result = runCli('auth', 'status', option)
 
     expect(result.exitCode).toBe(1)
     expect(result.stdout).toBe('')

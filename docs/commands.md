@@ -71,9 +71,10 @@ expired session, one whose refresh token the API also refuses, is replaced
 without asking. `--force` skips both the current-session check and replacement
 confirmation.
 
-| Option    | Description                                                       |
-| --------- | ----------------------------------------------------------------- |
-| `--force` | Reauthenticate without checking or confirming the current session |
+| Option     | Description                                                       |
+| ---------- | ----------------------------------------------------------------- |
+| `--force`  | Reauthenticate without checking or confirming the current session |
+| `--qrcode` | Show a QR code to scan with your phone instead of using a browser |
 
 The CLI creates a device session that expires after 10 minutes, prints its
 approval URL, and attempts to open it in the system browser. The URL remains
@@ -85,13 +86,28 @@ are retried up to three total attempts. A persistent server failure includes a
 trace ID when the API provides one and the raw server error returned by the
 device-authentication endpoint.
 
+Sign in with a phone that is already signed in to Rawback:
+
+```bash
+rawback auth --qrcode
+```
+
+Scan the code with the Rawback app (Profile, then Scan) or the phone's own
+camera. The terminal then shows a two-digit number. Approve on the phone only if
+it shows the same one. A code lasts two minutes and is replaced by itself; after
+five codes nobody scanned, or if the phone declines, the command exits with an
+error and existing credentials stay as they were. The code needs a terminal of
+71 columns and 20 rows, or 37 columns and 26 rows with the steps under it. In a
+smaller terminal, or when the output is not a terminal, the command shows the
+link the code holds, to open on the phone.
+
 Check the stored session and display account information:
 
 ```bash
 rawback auth status
 ```
 
-`--force` is not accepted by `auth status`.
+`--force` and `--qrcode` are not accepted by `auth status`.
 
 Both commands act on one environment: `rawback --env local auth` signs into
 `local` and leaves every other environment's tokens untouched, and

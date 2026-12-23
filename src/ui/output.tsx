@@ -1,4 +1,5 @@
 import { render, renderToString, type Instance } from 'ink'
+import type { ReactElement } from 'react'
 
 import { ActivityView, DocumentView } from './components.tsx'
 import { type UiDocument, type UiTone } from './model.ts'
@@ -12,6 +13,11 @@ export interface CommandOutputOptions {
 
 export interface ActivityHandle {
   update(label: string): void
+  stop(): Promise<void>
+}
+
+export interface LiveView {
+  refresh(): void
   stop(): Promise<void>
 }
 
@@ -125,21 +131,34 @@ export class CommandOutput {
     }
 
     let currentLabel = label
-    let frame = 0
-    let instance: Instance | undefined = render(
-      <ActivityView label={currentLabel} frame={frame} />,
-      {
-        stdout: process.stdout,
-        stderr: process.stderr,
-        stdin: process.stdin,
-        interactive: true,
-        patchConsole: false,
-        maxFps: 20,
+    const live = this.startLive((frame) => <ActivityView label={currentLabel} frame={frame} />)
+    return {
+      update(nextLabel: string) {
+        currentLabel = nextLabel
+        live.refresh()
       },
-    )
+      stop: live.stop,
+    }
+  }
+
+  /**
+   * Draws `view` over and over in the terminal until stopped, then wipes it.
+   * Only for an interactive terminal: callers check `interactive` first.
+   */
+  startLive(view: (frame: number) => ReactElement): LiveView {
+    let frame = 0
+    let instance: Instance | undefined = render(view(frame), {
+      stdout: process.stdout,
+      stderr: process.stderr,
+      stdin: process.stdin,
+      interactive: true,
+      patchConsole: false,
+      maxFps: 20,
+    })
+    const refresh = () => instance?.rerender(view(frame))
     const timer = setInterval(() => {
       frame += 1
-      instance?.rerender(<ActivityView label={currentLabel} frame={frame} />)
+      refresh()
     }, 80)
     const stop = createActivityStop(
       instance,
@@ -148,14 +167,7 @@ export class CommandOutput {
         instance = undefined
       },
     )
-
-    return {
-      update(nextLabel: string) {
-        currentLabel = nextLabel
-        instance?.rerender(<ActivityView label={currentLabel} frame={frame} />)
-      },
-      stop,
-    }
+    return { refresh, stop }
   }
 }
 

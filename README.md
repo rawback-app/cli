@@ -111,6 +111,7 @@ bun run build:all
 
 ```bash
 rawback auth
+rawback auth --qrcode         # scan a code with your phone instead
 rawback auth status
 ```
 
@@ -122,6 +123,11 @@ automatically when possible. Temporary device-session creation failures are
 retried before the command reports an error with a support trace ID when
 available. Persistent device-authentication failures also include the raw server
 error for diagnosis.
+
+`rawback auth --qrcode` signs in without a browser, which suits a server you
+reach over SSH. It draws a QR code; scan it with the Rawback app on a phone that
+is already signed in (Profile, then Scan). The terminal and the phone then show
+the same two-digit number, and approving on the phone signs the CLI in.
 
 If you also run a local Rawback server, define it once in
 `~/.rawback/config.yml` and sign into both — they stay signed in side by side:
