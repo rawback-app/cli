@@ -80,7 +80,8 @@ try {
   Copy-Item -LiteralPath $sourceBinary -Destination $stagedBinary -Force
 
   if (Test-Path -LiteralPath $targetBinary -PathType Leaf) {
-    [IO.File]::Replace($stagedBinary, $targetBinary, $null)
+    # PowerShell passes $null to a string parameter as '', which Replace rejects.
+    [IO.File]::Replace($stagedBinary, $targetBinary, [NullString]::Value)
   } else {
     Move-Item -LiteralPath $stagedBinary -Destination $targetBinary
   }

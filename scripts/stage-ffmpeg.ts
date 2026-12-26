@@ -134,7 +134,7 @@ const TARGETS: Target[] = [
 
 /**
  * A download is abandoned once it drops under 100KB/s for a minute, rather than
- * after a fixed wall-clock budget: the slow macOS hosts still get through at
+ * after a fixed wall-clock budget: a slow host still gets through at
  * their usual few MB/s, while a host that accepts the connection and then
  * never answers cannot burn the whole job. `fetch` has no notion of either,
  * which is how a stalled sidecar download once ran for seventeen minutes
@@ -144,9 +144,9 @@ const TARGETS: Target[] = [
 const STALL_BYTES_PER_SECOND = 100_000
 const STALL_SECONDS = 60
 /**
- * The waits between attempts. The old two and four seconds were shorter than
- * the five the macOS host asks for in Retry-After, so every retry of a 429
- * landed inside the window that had just refused it.
+ * The waits between attempts. Two and four seconds would be shorter than
+ * the five a host may ask for in Retry-After, so every retry of a 429 would
+ * land inside the window that had just refused it.
  */
 const BACKOFF_SECONDS = [5, 15, 45, 90]
 /** A host may ask for longer than the backoff, but not for the whole job. */
@@ -470,8 +470,8 @@ async function pinned(archive: Archive, destination: string, staging: Staging): 
     }
   }
 
-  // One archive at a time per host: four at once is what the macOS host
-  // answers with 429, and it serves each in well under a second anyway.
+  // One archive at a time per host: a few at once can be enough for a
+  // host to answer 429, and it serves each one no slower alone.
   const { host } = new URL(archive.url)
   const previous = staging.queues.get(host) ?? Promise.resolve()
   const queued = previous.then(async () => {
@@ -585,10 +585,10 @@ async function run(command: string[], cwd: string): Promise<void> {
 
 /**
  * The archives disagree on layout — BtbN nests the binaries under `bin/`, our
- * own release under a directory that is itself called `ffmpeg` — so each file is located by name
- * instead of unpacked with a per-host `--strip-components`. Picking the
- * binaries out also leaves behind ffplay, the manpages and the API docs, which
- * together weigh more than everything the release actually ships.
+ * own release under a directory that is itself called `ffmpeg` — so each file
+ * is located by name instead of unpacked with a per-host `--strip-components`.
+ * Picking the binaries out also leaves behind ffplay, the manpages and the API
+ * docs, which together weigh more than everything the release actually ships.
  */
 async function collect(from: string, executables: string[], into: string): Promise<void> {
   const entries = await readdir(from, { recursive: true, withFileTypes: true })

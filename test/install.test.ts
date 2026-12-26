@@ -46,24 +46,20 @@ async function createFixture(options: { validChecksum: boolean }) {
     await chmod(exiftool, 0o755)
   }
 
-  // Git for Windows tar treats a drive-letter path as a remote host and exits
-  // 128. Archive from the fixture directory with a relative name instead.
+  // Windows' own tar writes a zip for `-a`. The one Git for Windows puts first on
+  // PATH is GNU tar, which writes a plain tar whatever the file is called.
   const archiveResult =
     process.platform === 'win32'
-      ? Bun.spawnSync(
-          [
-            'tar',
-            '--force-local',
-            '-a',
-            '-cf',
-            archiveName,
-            '-C',
-            'payload',
-            binaryName,
-            'exiftool',
-          ],
-          { cwd: root },
-        )
+      ? Bun.spawnSync([
+          join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'),
+          '-a',
+          '-cf',
+          archivePath,
+          '-C',
+          payloadDirectory,
+          binaryName,
+          'exiftool',
+        ])
       : Bun.spawnSync(['tar', '-czf', archivePath, '-C', payloadDirectory, binaryName, 'exiftool'])
   if (archiveResult.exitCode !== 0) {
     throw new Error(
@@ -132,9 +128,15 @@ describe('release installers', () => {
     try {
       const result = await runInstaller(fixture.releaseBaseUrl, fixture.installDirectory)
 
-      expect(result.exitCode).toBe(0)
+      if (result.exitCode !== 0) {
+        throw new Error(
+          `installer exited with ${String(result.exitCode)}:\n${result.stdout}\n${result.stderr}`,
+        )
+      }
       expect(result.stdout).toContain(`Installed rawback to ${target}`)
-      expect(result.stderr).toContain('is not on PATH')
+      // Windows PowerShell prints warnings on stdout, and may wrap them.
+      const warnings = process.platform === 'win32' ? result.stdout : result.stderr
+      expect(warnings.replace(/\s+/g, ' ')).toContain('is not on PATH')
       expect(await Bun.file(target).exists()).toBe(true)
       expect(await Bun.file(target).text()).not.toBe('stale')
       const exiftool = join(
