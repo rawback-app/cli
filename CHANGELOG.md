@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.19](https://github.com/rawback-app/cli/compare/v1.0.18...v1.0.19) (2026-12-26)
+
+
+### Bug Fixes
+
+* **release:** package without osxexperts.net and stop running the Linux suite everywhere ([#106](https://github.com/rawback-app/cli/issues/106)) ([c907baf](https://github.com/rawback-app/cli/commit/c907baf7954918f757839ba7588002f36a3ae4cb))
+
 ## [1.0.18](https://github.com/rawback-app/cli/compare/v1.0.17...v1.0.18) (2026-12-23)
 
 
