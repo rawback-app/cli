@@ -379,6 +379,36 @@ describe('staging pinned archives', () => {
     [`${MAC}/ffprobe-x64.zip`]: [ffprobe],
   }
 
+  test('finds the binaries in a release archive with a directory named ffmpeg', async () => {
+    const source = await temporary()
+    await Bun.write(join(source, 'rawback'), 'fixture rawback')
+    await Bun.write(join(source, 'ffmpeg', 'ffmpeg'), 'fixture ffmpeg')
+    await Bun.write(join(source, 'ffmpeg', 'ffprobe'), 'fixture ffprobe')
+    const packed = Bun.spawnSync(['tar', '-czf', 'release.tar.gz', 'rawback', 'ffmpeg'], {
+      cwd: source,
+    })
+    expect(packed.exitCode).toBe(0)
+    const release = await Bun.file(join(source, 'release.tar.gz')).bytes()
+    const url = `${MAC}/release.tar.gz`
+    const { dependencies, outputRoot } = await staging({
+      fetch: host({ [url]: [release] }).fetch,
+      targets: [
+        {
+          arch: 'arm64',
+          executables: ['ffmpeg', 'ffprobe'],
+          platform: 'darwin',
+          source: { pinned: [{ sha256: digestOf(release), url }] },
+        },
+      ],
+    })
+
+    await stageFfmpeg(dependencies)
+
+    const staged = join(outputRoot, 'darwin', 'arm64')
+    expect((await readdir(staged)).sort()).toEqual(['ffmpeg', 'ffprobe'])
+    expect(await Bun.file(join(staged, 'ffmpeg')).text()).toBe('fixture ffmpeg')
+  })
+
   test('asks one host for one archive at a time', async () => {
     const remote = host(everything)
     const { dependencies, outputRoot, sleeps } = await staging({

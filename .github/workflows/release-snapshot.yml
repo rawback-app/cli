@@ -138,8 +138,7 @@ jobs:
           cp .release-artifacts/aot-downloads/aot-windows-arm64/rawback.exe .release-artifacts/aot/windows/arm64/rawback.exe
           chmod +x .release-artifacts/aot/linux/*/rawback .release-artifacts/aot/darwin/*/rawback
 
-      # The macOS ffmpeg archives sit at pinned URLs on one personal host that
-      # answers 429 to a runner asking too often, so they are kept between
+      # The macOS ffmpeg archives sit at pinned URLs, so they are kept between
       # runs. scripts/stage-ffmpeg.ts checks each kept copy against its pinned
       # SHA-256 and fetches whatever is missing.
       - name: Restore macOS ffmpeg archives
@@ -163,9 +162,8 @@ jobs:
           RAWBACK_FFMPEG_CACHE_DIR: ${{ github.workspace }}/.release-artifacts/cache/ffmpeg
 
       # Saved even when the build failed, and under a key made from the
-      # archives themselves: a run that got three of the four before the host
-      # refused it leaves those three for the next run, and a run that changed
-      # nothing saves nothing.
+      # archives themselves: a run that got only one of the two leaves it for
+      # the next run, and a run that changed nothing saves nothing.
       - name: Save macOS ffmpeg archives
         if: ${{ always() && hashFiles('.release-artifacts/cache/ffmpeg/*') != '' && format('ffmpeg-macos-{0}', hashFiles('.release-artifacts/cache/ffmpeg/*')) != steps.ffmpeg-cache.outputs.cache-matched-key }}
         uses: actions/cache/save@v6

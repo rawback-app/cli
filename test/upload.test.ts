@@ -693,6 +693,7 @@ describe('upload acknowledgements', () => {
     )
 
     expect(transport.uploads).toEqual(['photo.jpg'])
-    expect(warnings.some((message) => message.includes('could not be read'))).toBe(true)
+    // A long temporary path, as on macOS, is wrapped to the output width.
+    expect(warnings.join(' ').replace(/\s+/g, ' ')).toContain('could not be read')
   })
 })

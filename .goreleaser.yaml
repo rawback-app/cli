@@ -14,9 +14,12 @@ before:
     - bun run scripts/build-windows-arm64.ts
 
 # bun compile (AOT) only builds for the host platform, so CI compiles each
-# release binary on a matching native runner and GoReleaser only packages.
+# release binary on a matching native runner and GoReleaser only packages. The
+# builder is named because the default is Go, which GoReleaser then looks for
+# even though the build is skipped, and the release runner has no Go.
 builds:
   - id: rawback
+    builder: bun
     skip: true
 
 archives:

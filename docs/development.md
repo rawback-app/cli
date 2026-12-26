@@ -268,10 +268,11 @@ each source was chosen.
   only the two newest series, so when the pinned one is gone the script stages
   the newest series still published, never `master`, and warns in the log and in
   the workflow run's summary. Move `SERIES` when you see that warning.
-- **macOS** comes from four archives at fixed URLs on osxexperts.net, each with
-  its SHA-256 in the script. To move to another build, change the URL and its
-  digest together: every `fetched` log line prints the digest of what was
-  downloaded, and it should match the checksum the site publishes.
+- **macOS** comes from the two macOS archives of our own v1.0.17 release, each
+  with its SHA-256 in the script, because osxexperts.net, which built them, went
+  offline. Do not delete that release. To move to another build, change the URL
+  and its digest together: every `fetched` log line prints the digest of what
+  was downloaded.
 
 A 404 fails at once. A 429, a server error or a stalled transfer is retried
 after 5, 15, 45 and 90 seconds, or after the host's `Retry-After` when that is

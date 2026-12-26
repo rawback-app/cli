@@ -8,6 +8,9 @@ const installer =
     ? Bun.fileURLToPath(new URL('../install.ps1', import.meta.url))
     : Bun.fileURLToPath(new URL('../install.sh', import.meta.url))
 
+// PowerShell takes several seconds to start and unpack on a hosted runner.
+const INSTALL_TIMEOUT_MS = 60_000
+
 const temporaryDirectories: string[] = []
 
 afterEach(async () => {
@@ -43,24 +46,20 @@ async function createFixture(options: { validChecksum: boolean }) {
     await chmod(exiftool, 0o755)
   }
 
-  // Git for Windows tar treats a drive-letter path as a remote host and exits
-  // 128. Archive from the fixture directory with a relative name instead.
+  // Windows' own tar writes a zip for `-a`. The one Git for Windows puts first on
+  // PATH is GNU tar, which writes a plain tar whatever the file is called.
   const archiveResult =
     process.platform === 'win32'
-      ? Bun.spawnSync(
-          [
-            'tar',
-            '--force-local',
-            '-a',
-            '-cf',
-            archiveName,
-            '-C',
-            'payload',
-            binaryName,
-            'exiftool',
-          ],
-          { cwd: root },
-        )
+      ? Bun.spawnSync([
+          join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'),
+          '-a',
+          '-cf',
+          archivePath,
+          '-C',
+          payloadDirectory,
+          binaryName,
+          'exiftool',
+        ])
       : Bun.spawnSync(['tar', '-czf', archivePath, '-C', payloadDirectory, binaryName, 'exiftool'])
   if (archiveResult.exitCode !== 0) {
     throw new Error(
@@ -121,66 +120,84 @@ async function runInstaller(
 }
 
 describe('release installers', () => {
-  test('verifies, replaces, and installs the platform archive', async () => {
-    const fixture = await createFixture({ validChecksum: true })
-    const target = join(fixture.installDirectory, fixture.binaryName)
-    await Bun.write(target, 'stale')
+  test(
+    'verifies, replaces, and installs the platform archive',
+    async () => {
+      const fixture = await createFixture({ validChecksum: true })
+      const target = join(fixture.installDirectory, fixture.binaryName)
+      await Bun.write(target, 'stale')
 
-    try {
-      const result = await runInstaller(fixture.releaseBaseUrl, fixture.installDirectory)
+      try {
+        const result = await runInstaller(fixture.releaseBaseUrl, fixture.installDirectory)
 
-      expect(result.exitCode).toBe(0)
-      expect(result.stdout).toContain(`Installed rawback to ${target}`)
-      expect(result.stderr).toContain('is not on PATH')
-      expect(await Bun.file(target).exists()).toBe(true)
-      expect(await Bun.file(target).text()).not.toBe('stale')
-      const exiftool = join(
-        fixture.installDirectory,
-        'exiftool',
-        process.platform === 'win32' ? 'exiftool.exe' : 'exiftool',
+        if (result.exitCode !== 0) {
+          throw new Error(
+            `installer exited with ${String(result.exitCode)}:\n${result.stdout}\n${result.stderr}`,
+          )
+        }
+        expect(result.stdout).toContain(`Installed rawback to ${target}`)
+        // Windows PowerShell prints warnings on stdout, and may wrap them.
+        const warnings = process.platform === 'win32' ? result.stdout : result.stderr
+        expect(warnings.replace(/\s+/g, ' ')).toContain('is not on PATH')
+        expect(await Bun.file(target).exists()).toBe(true)
+        expect(await Bun.file(target).text()).not.toBe('stale')
+        const exiftool = join(
+          fixture.installDirectory,
+          'exiftool',
+          process.platform === 'win32' ? 'exiftool.exe' : 'exiftool',
+        )
+        expect(await Bun.file(exiftool).exists()).toBe(true)
+      } finally {
+        fixture.server.stop(true)
+      }
+    },
+    INSTALL_TIMEOUT_MS,
+  )
+
+  test(
+    'rejects a checksum mismatch without installing',
+    async () => {
+      const fixture = await createFixture({ validChecksum: false })
+      const target = join(fixture.installDirectory, fixture.binaryName)
+
+      try {
+        const result = await runInstaller(fixture.releaseBaseUrl, fixture.installDirectory)
+
+        expect(result.exitCode).not.toBe(0)
+        expect(result.stderr).toContain('checksum mismatch')
+        expect(await Bun.file(target).exists()).toBe(false)
+      } finally {
+        fixture.server.stop(true)
+      }
+    },
+    INSTALL_TIMEOUT_MS,
+  )
+
+  test.skipIf(process.platform === 'win32')(
+    'rejects an unsupported architecture',
+    async () => {
+      const fixture = await createFixture({ validChecksum: true })
+      const fakeBin = join(fixture.root, 'fake-bin')
+      const fakeUname = join(fakeBin, 'uname')
+      await Bun.write(
+        fakeUname,
+        '#!/bin/sh\nif [ "$1" = "-s" ]; then echo Linux; else echo mips64; fi\n',
       )
-      expect(await Bun.file(exiftool).exists()).toBe(true)
-    } finally {
-      fixture.server.stop(true)
-    }
-  })
+      await chmod(fakeUname, 0o755)
 
-  test('rejects a checksum mismatch without installing', async () => {
-    const fixture = await createFixture({ validChecksum: false })
-    const target = join(fixture.installDirectory, fixture.binaryName)
+      try {
+        const result = await runInstaller(
+          fixture.releaseBaseUrl,
+          fixture.installDirectory,
+          `${fakeBin}:${process.env.PATH ?? ''}`,
+        )
 
-    try {
-      const result = await runInstaller(fixture.releaseBaseUrl, fixture.installDirectory)
-
-      expect(result.exitCode).not.toBe(0)
-      expect(result.stderr).toContain('checksum mismatch')
-      expect(await Bun.file(target).exists()).toBe(false)
-    } finally {
-      fixture.server.stop(true)
-    }
-  })
-
-  test.skipIf(process.platform === 'win32')('rejects an unsupported architecture', async () => {
-    const fixture = await createFixture({ validChecksum: true })
-    const fakeBin = join(fixture.root, 'fake-bin')
-    const fakeUname = join(fakeBin, 'uname')
-    await Bun.write(
-      fakeUname,
-      '#!/bin/sh\nif [ "$1" = "-s" ]; then echo Linux; else echo mips64; fi\n',
-    )
-    await chmod(fakeUname, 0o755)
-
-    try {
-      const result = await runInstaller(
-        fixture.releaseBaseUrl,
-        fixture.installDirectory,
-        `${fakeBin}:${process.env.PATH ?? ''}`,
-      )
-
-      expect(result.exitCode).not.toBe(0)
-      expect(result.stderr).toContain('unsupported architecture: mips64')
-    } finally {
-      fixture.server.stop(true)
-    }
-  })
+        expect(result.exitCode).not.toBe(0)
+        expect(result.stderr).toContain('unsupported architecture: mips64')
+      } finally {
+        fixture.server.stop(true)
+      }
+    },
+    INSTALL_TIMEOUT_MS,
+  )
 })

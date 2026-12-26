@@ -79,11 +79,27 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # The suite is written for Linux, which is also the only place the Build
+      # and Test workflow runs it. The other platforms test their installer
+      # here and the compiled binary below.
       - name: Test release commit
+        if: ${{ matrix.os == 'linux' }}
         run: bun run check
+
+      - name: Test platform installer
+        if: ${{ matrix.os != 'linux' }}
+        shell: bash
+        run: bun test test/install.test.ts
 
       - name: Compile native AOT binary
         run: bun run scripts/compile-aot.ts
+
+      - name: Smoke test AOT binary
+        shell: bash
+        run: |
+          binary=".release-artifacts/aot/${{ matrix.os }}/${{ matrix.arch }}/${{ matrix.binary }}"
+          "$binary" --help
+          test "$("$binary" --version)" = "$(bun -p 'require("./package.json").version')"
 
       - name: Upload AOT binary
         uses: actions/upload-artifact@v4
