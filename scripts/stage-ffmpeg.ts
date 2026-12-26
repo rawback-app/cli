@@ -36,15 +36,13 @@ import { basename, join } from 'node:path'
  * `checksums.sha256` it publishes beside them rather than spelled out here, and
  * every archive is checked against the digest that file lists.
  *
- * macOS has no equivalent CDN-hosted build, so both architectures come from
- * osxexperts.net — bounded by the timeout and archive checks below rather than
- * trusted. The URLs are pinned to a version because osxexperts keeps superseded
- * builds online; evermeet.cx, which used to serve Intel, retired its
- * unversioned "latest release" redirect with a 410, and its versioned files sit
- * behind a far slower mirror. That makes osxexperts one host for four archives,
- * and it answers 429 when they are asked for together: they are fetched one at
- * a time, a 429 waits out its Retry-After, and CI keeps the archives between
- * runs (RAWBACK_FFMPEG_CACHE_DIR) so a nightly build does not ask at all.
+ * macOS has no equivalent CDN-hosted build. Both architectures used to come
+ * from osxexperts.net, a personal host that went offline in December 2026 and
+ * stopped every release with it. The same builds (8.0 for Intel, 7.1.1 for
+ * Apple silicon) are inside the macOS archives of our own v1.0.17 release, so
+ * they are taken from there, pinned by digest. Deleting that release breaks
+ * this script. The binaries in it already carry our signature;
+ * sign-video-tools.ts replaces it like any other.
  */
 const defaultOutputRoot = join(import.meta.dir, '..', '.release-artifacts', 'ffmpeg')
 
@@ -58,7 +56,10 @@ export const SERIES = 'n9.1'
 
 const BTBN_LATEST = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest'
 
-type ArchiveKind = 'xz' | 'zip'
+/** The release whose macOS archives carry the ffmpeg builds every later release reuses. */
+const MACOS_RELEASE = 'https://github.com/rawback-app/cli/releases/download/v1.0.17'
+
+type ArchiveKind = 'gz' | 'xz' | 'zip'
 
 export interface Archive {
   url: string
@@ -78,8 +79,8 @@ export interface Target {
   executables: string[]
   /**
    * Either a BtbN build, named by whichever series the release carries today,
-   * or archives at fixed URLs. The macOS host publishes one binary per archive,
-   * so that side is a list.
+   * or archives at fixed URLs. A list, because a host may publish one binary
+   * per archive.
    */
   source: { btbn: BtbnBuild } | { pinned: Archive[] }
 }
@@ -103,8 +104,10 @@ const TARGETS: Target[] = [
     platform: 'darwin',
     source: {
       pinned: [
-        { url: 'https://www.osxexperts.net/ffmpeg80intel.zip' },
-        { url: 'https://www.osxexperts.net/ffprobe80intel.zip' },
+        {
+          sha256: '82ccb659e6ead1b6805f35d0f75e97bb57d39ea702c2c95ed60e94faac5788e7',
+          url: `${MACOS_RELEASE}/rawback_Darwin_x86_64.tar.gz`,
+        },
       ],
     },
   },
@@ -114,8 +117,10 @@ const TARGETS: Target[] = [
     platform: 'darwin',
     source: {
       pinned: [
-        { url: 'https://www.osxexperts.net/ffmpeg711arm.zip' },
-        { url: 'https://www.osxexperts.net/ffprobe711arm.zip' },
+        {
+          sha256: '9ec2b775fb1bf338bf7c70c7b9e3f69ceff643b93fa14cd4d92d4d70ead14862',
+          url: `${MACOS_RELEASE}/rawback_Darwin_arm64.tar.gz`,
+        },
       ],
     },
   },
@@ -159,6 +164,7 @@ const SAME_HOST_GAP_SECONDS = 2
 const MINIMUM_ARCHIVE_BYTES = 1_000_000
 
 const SIGNATURES: Record<ArchiveKind, number[]> = {
+  gz: [0x1f, 0x8b],
   xz: [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00],
   zip: [0x50, 0x4b, 0x03, 0x04],
 }
@@ -210,7 +216,10 @@ interface Staging {
 export class ChecksumError extends Error {}
 
 function archiveKind(name: string): ArchiveKind {
-  return name.endsWith('.zip') || name.endsWith('/zip') ? 'zip' : 'xz'
+  if (name.endsWith('.zip') || name.endsWith('/zip')) {
+    return 'zip'
+  }
+  return name.endsWith('.gz') ? 'gz' : 'xz'
 }
 
 function describe(error: unknown): string {
@@ -575,23 +584,24 @@ async function run(command: string[], cwd: string): Promise<void> {
 }
 
 /**
- * The archives disagree on layout — BtbN nests the binaries under `bin/`, the
- * macOS hosts put a single binary at the root — so each one is located by name
+ * The archives disagree on layout — BtbN nests the binaries under `bin/`, our
+ * own release under a directory that is itself called `ffmpeg` — so each file is located by name
  * instead of unpacked with a per-host `--strip-components`. Picking the
  * binaries out also leaves behind ffplay, the manpages and the API docs, which
  * together weigh more than everything the release actually ships.
  */
 async function collect(from: string, executables: string[], into: string): Promise<void> {
-  const entries = await readdir(from, { recursive: true })
+  const entries = await readdir(from, { recursive: true, withFileTypes: true })
   for (const executable of executables) {
     const match = entries.find(
-      (entry) => basename(entry) === executable && !entry.includes('__MACOSX'),
+      (entry) =>
+        entry.isFile() && entry.name === executable && !entry.parentPath.includes('__MACOSX'),
     )
     if (!match) {
       throw new Error(`${executable} missing after unpacking`)
     }
     const path = join(into, executable)
-    await cp(join(from, match), path)
+    await cp(join(match.parentPath, match.name), path)
     // Archive extraction does not always preserve the executable bit, and a
     // sidecar that cannot be spawned fails every video upload.
     await chmod(path, 0o755)

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { chmod, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +7,9 @@ const installer =
   process.platform === 'win32'
     ? Bun.fileURLToPath(new URL('../install.ps1', import.meta.url))
     : Bun.fileURLToPath(new URL('../install.sh', import.meta.url))
+
+// PowerShell takes several seconds to start and unpack on a hosted runner.
+setDefaultTimeout(60_000)
 
 const temporaryDirectories: string[] = []
 

@@ -142,7 +142,8 @@ describe('bootstrapConfig', () => {
     expect(result.outcome).toBe('created')
     expect(stdout).toEqual([])
     expect(stderr.join('\n')).toContain('Created a default config')
-    expect(stderr.join('\n')).toContain(path)
+    // A long temporary path, as on macOS, is wrapped to the output width.
+    expect(stderr.join('').replaceAll('\n', '')).toContain(path)
   })
 
   test('stays silent when the file already exists', async () => {

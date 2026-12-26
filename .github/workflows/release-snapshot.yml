@@ -138,8 +138,7 @@ jobs:
           cp .release-artifacts/aot-downloads/aot-windows-arm64/rawback.exe .release-artifacts/aot/windows/arm64/rawback.exe
           chmod +x .release-artifacts/aot/linux/*/rawback .release-artifacts/aot/darwin/*/rawback
 
-      # The macOS ffmpeg archives sit at pinned URLs on one personal host that
-      # answers 429 to a runner asking too often, so they are kept between
+      # The macOS ffmpeg archives sit at pinned URLs, so they are kept between
       # runs. scripts/stage-ffmpeg.ts checks each kept copy against its pinned
       # SHA-256 and fetches whatever is missing.
       - name: Restore macOS ffmpeg archives
