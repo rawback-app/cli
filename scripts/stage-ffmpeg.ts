@@ -135,7 +135,7 @@ const TARGETS: Target[] = [
 /**
  * A download is abandoned once it drops under 100KB/s for a minute, rather than
  * after a fixed wall-clock budget: a slow host still gets through at
- * their usual few MB/s, while a host that accepts the connection and then
+ * its usual few MB/s, while a host that accepts the connection and then
  * never answers cannot burn the whole job. `fetch` has no notion of either,
  * which is how a stalled sidecar download once ran for seventeen minutes
  * before the runner killed it — and it streams these bodies to disk far more
