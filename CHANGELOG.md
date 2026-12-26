@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.0.18](https://github.com/rawback-app/cli/compare/v1.0.17...v1.0.18) (2026-12-23)
+
+
+### Features
+
+* **auth:** sign in with a QR code from the terminal ([#105](https://github.com/rawback-app/cli/issues/105)) ([f08e720](https://github.com/rawback-app/cli/commit/f08e7202ff184479a64723b663defc6e8f941740))
+* **journey:** rename album commands to journey, keep album as a hidden alias ([#101](https://github.com/rawback-app/cli/issues/101)) ([cd76d1f](https://github.com/rawback-app/cli/commit/cd76d1f471a2d16586154b6853f308ef44159ffe))
+
+
+### Bug Fixes
+
+* **release:** read ffmpeg asset names from BtbN and back off on 429 ([#102](https://github.com/rawback-app/cli/issues/102)) ([98017a6](https://github.com/rawback-app/cli/commit/98017a60a1a8129527b59652fc0de8a551f96728))
+
+
+### Performance Improvements
+
+* **cli:** adopt Bun 1.5 AOT compile for every release target ([#104](https://github.com/rawback-app/cli/issues/104)) ([62315e8](https://github.com/rawback-app/cli/commit/62315e812a2d88eda2605955a730c426282a1f58))
+* **cli:** precompile to bytecode and keep the SDK off the help path ([#103](https://github.com/rawback-app/cli/issues/103)) ([bbab396](https://github.com/rawback-app/cli/commit/bbab396c95c1f98ee3aba4385a9d890333a669b7))
+
+
+### Miscellaneous
+
+* install shelltime agy and cursor hooks ([#98](https://github.com/rawback-app/cli/issues/98)) ([ecc2112](https://github.com/rawback-app/cli/commit/ecc2112408dbf68b0ac806d87ac0de4aa530c5d0))
+
 ## [1.0.17](https://github.com/rawback-app/cli/compare/v1.0.16...v1.0.17) (2026-11-26)
 
 
